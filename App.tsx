@@ -22,8 +22,9 @@ import { colors } from './src/theme';
 const Stack = createNativeStackNavigator<RootParams>();
 
 export default function App() {
-  const [loaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
-  if (!loaded) return null;
+  const [loaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  if (fontError) console.warn('Font load failed, using system font:', fontError);
+  if (!loaded && !fontError) return null;
 
   return (
     <SafeAreaProvider>
