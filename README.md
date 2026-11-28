@@ -1,44 +1,80 @@
 # Basera
 
-Hostel bed-finder for FAST students. React Native (Expo, TypeScript), built from the
-Figma prototype `24P_0621_basera_prototype`.
+Hostel bed-finder for FAST students. React Native (Expo, TypeScript) + Supabase backend.
 
-## Run
+Students sign in with their `@nu.edu.pk` email, search for beds (solo or as a group), request them,
+and get a 48-hour hold once the hostel owner accepts. Owners use the same app in owner mode.
+
+## 1. Set up Supabase (about 15 minutes)
+
+1. Create a free project at supabase.com.
+2. **SQL editor** → paste and run `supabase/migrations/001_schema.sql`.
+3. Edit the owner emails in `supabase/seed.sql` (use real emails the owners can receive a code on), then run it.
+   This creates sample hostels, rooms and beds. Replace them with real data later (Table editor).
+4. **Authentication → Emails → Magic link** template: make sure the body contains the code, e.g.
+   `Your Basera code is {{ .Token }}`. Under **Authentication → Providers → Email**, set OTP length to 6.
+5. **Database → Extensions**: enable `pg_cron`. Then in the SQL editor run:
+   ```sql
+   select cron.schedule('basera-expire-holds', '* * * * *', 'select public.expire_holds()');
+   ```
+   This releases expired holds and queues "ending soon" reminders every minute.
+6. **Project Settings → API**: copy the Project URL and the `anon` key.
+
+## 2. Run the app
 
 ```bash
+cp .env.example .env     # paste the URL and anon key
 npm install
-npx expo install --fix   # aligns package versions with your Expo SDK
-npx expo start           # press i / a, or scan the QR code with Expo Go
+npx expo install --fix
+npm run test:matching    # optional: unit tests for the matching logic
+npx expo start --clear
 ```
 
-## Flow
+Sign in with a `24p-XXXX@nu.edu.pk` email to be a student, or an email you listed in `owner_allowlist`
+to be an owner. Any other email is rejected by the database.
 
-Onboarding → Verify email → Home → Search (group or solo) → Invite friends (group only)
-→ Loading → Options (or No exact match) → Room detail → Request beds
-→ Beds held / Request failed → Book visit slot → Confirm move-in / Release beds.
-Bottom tabs: Home, Search, Holds, Profile (+ Settings).
+## 3. Build the APK on GitHub
 
-## Status: prototype with mock data
+Add two repository secrets (Settings → Secrets and variables → Actions):
+`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Push to `main`; download **basera-apk**
+from the finished run. The build fails early with a clear message if the secrets are missing.
 
-- All data lives in `src/data.ts` (rooms, prices, holds). No backend yet.
-- Email check only requires `@nu.edu.pk`; any 6-digit code verifies.
-- Mock owner response: "Al-Noor Hostel, Room 12" (Best match) accepts; the other two
-  options fail with "Another student booked bed 3" so the error screen is reachable.
-- Icons and illustrations are hand-drawn SVG stand-ins (`src/components/Icon.tsx`),
-  because Figma's asset host was not reachable when the app was generated. Export the
-  real glyphs from Figma and swap them in if you need pixel parity.
-- Toast wording for events the design didn't spell out ("Visit booked", "Link copied",
-  "Move-in confirmed", etc.) is a guess.
-- Not built in the prototype either: Past groups, Edit profile, Language/Units/About.
+## 4. Push notifications (optional, needs extra setup)
+
+In-app alerts and live updates work without this. For phone push notifications:
+
+1. Deploy `supabase/functions/send-notifications` (`supabase functions deploy send-notifications`).
+2. **Database → Webhooks**: new webhook on `INSERT` into `public.notifications` → that function.
+3. Android push needs a Firebase (FCM) credential uploaded to Expo (EAS), and an EAS project id in `app.json`
+   (`extra.eas.projectId`). Without it the app simply skips push registration.
+
+## How it works
+
+- **Holds can't be double-booked.** `request_beds` locks the free beds inside the database; if two
+  students race for the same bed, one gets "Another student booked one of those beds".
+- **Flow:** student requests → beds are held pending (owner has 12 h) → owner accepts → 48 h hold
+  (visit slot, then move-in) → or it expires / is released and the beds go back on the market.
+- **Security:** row-level security on every table. Students see only their own holds and profile;
+  owners see only requests for their own hostels; nobody can change another user's data or their own role.
+- **Matching** (`src/lib/matching.ts`): single room for the whole group first, then two rooms on the same
+  floor / same hostel / nearby hostels, ranked by your price, distance and facilities sliders.
+
+## Known gaps (v1)
+
+- Group members are names only; friends do not get their own accounts or invites yet.
+- Hostels, rooms and prices are added by an admin in the Supabase dashboard. Owners can only update free-bed counts.
+- Photos, payments, ratings, Past groups, Language/Units/About are not built.
+- Two screens are not in the Figma file: Welcome (asks for your name) and Request sent; owner mode is also new.
+- Icons are drawn stand-ins for the Figma glyphs (see `src/components/Icon.tsx`).
 
 ## Layout
 
 ```
-App.tsx                  navigation + fonts
-src/theme.ts             Basera/* tokens from Figma variables
-src/data.ts              mock data + option matching
-src/state/AppContext.tsx shared state, toast, release-beds dialog
-src/components/          Icon, ui (Button, Chip, Slider, BottomNav, ...)
-src/screens/             Auth, Home, Search (search/invite/loading/options/empty),
-                         Booking (room/hold/failed/visit/move-in), Account (holds/profile/settings)
+App.tsx                      navigation, role-based screens, error screen
+supabase/migrations          database schema, security rules, booking functions
+supabase/seed.sql            sample hostels
+supabase/functions           push notification sender
+src/lib/                     supabase client, api calls, matching, push
+src/state/AppContext.tsx     session, profile, holds, live updates, toasts
+src/screens/                 Auth, Home, Search, Booking, Account, Owner
 ```

@@ -1,50 +1,64 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Footer, Header, Screen, Segmented, Slider, Txt } from '../components/ui';
+import { Badge, BottomNav, Button, Card, Footer, Header, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
 import { expiredAgo, timeLeft } from '../data';
-import { RootParams, resetTo } from '../navigation/ref';
+import { signOut } from '../lib/api';
+import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, radius } from '../theme';
-import { navigateTab } from './Home';
+import { navigateTab, useRefreshing } from './Home';
+
+const PAST_LABEL: Record<string, string> = {
+  expired: 'Expired hold',
+  declined: 'Request declined',
+  released: 'Released hold',
+  moved_in: 'Moved in',
+};
 
 export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'>) {
   const { holds, now, requestRelease } = useApp();
-  const active = holds.filter((h) => h.expiresAt > now);
-  const expired = holds.filter((h) => h.expiresAt <= now);
+  const live = holds.filter((h) => (h.status === 'requested' || h.status === 'accepted') && (h.expiresAt ?? Infinity) > now);
+  const past = holds.filter((h) => !live.includes(h));
   return (
     <Screen>
       <Header title="Your holds" />
-      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
-        {active.map((h) => (
-          <Card key={h.id} style={{ gap: 8 }}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigation.navigate(h.visit ? 'MoveIn' : 'VisitSlot', { holdId: h.id })}
-              style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16 }}
-            >
-              <View style={{ flex: 1, gap: 4 }}>
-                <Txt variant="action">{`${h.hostel}, ${h.room}`}</Txt>
-                <Txt variant="bodySm">{`${h.beds} beds`}</Txt>
+      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} refreshControl={useRefreshing()}>
+        {live.map((h) => {
+          const waiting = h.status === 'requested';
+          return (
+            <Card key={h.id} style={{ gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => navigation.navigate('Booking', { holdId: h.id })}
+                style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 16 }}
+              >
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Txt variant="action">{`${h.hostel}, ${h.room}`}</Txt>
+                  <Txt variant="bodySm">{`${h.beds} beds${h.visit ? ` · Visit ${h.visit}` : ''}`}</Txt>
+                </View>
+                <Badge label={waiting ? 'Waiting for owner' : timeLeft(h.expiresAt!, now)} />
+              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                {!waiting && (
+                  <Button
+                    label={h.visit ? 'Move in' : 'Book visit'}
+                    style={{ flex: 1 }}
+                    onPress={() => navigation.navigate(h.visit ? 'MoveIn' : 'VisitSlot', { holdId: h.id })}
+                  />
+                )}
+                <Button label="Release" variant="secondary" style={{ flex: 1 }} onPress={() => requestRelease(h.id)} />
               </View>
-              <Badge label={timeLeft(h.expiresAt, now)} />
-            </Pressable>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-              <Button
-                label={h.visit ? 'Move in' : 'Book visit'}
-                height={56}
-                style={{ flex: 1 }}
-                onPress={() => navigation.navigate(h.visit ? 'MoveIn' : 'VisitSlot', { holdId: h.id })}
-              />
-              <Button label="Release" variant="secondary" style={{ flex: 1 }} onPress={() => requestRelease(h.id)} />
-            </View>
-          </Card>
-        ))}
-        {expired.map((h) => (
+            </Card>
+          );
+        })}
+        {past.map((h) => (
           <View key={h.id} style={{ backgroundColor: colors.divider, borderRadius: radius.card, padding: 16, gap: 8 }}>
-            <Txt variant="action" color={colors.secondary}>Expired hold</Txt>
-            <Txt variant="bodySm" color={colors.secondary}>{expiredAgo(h.expiresAt, now)}</Txt>
+            <Txt variant="action" color={colors.secondary}>{`${PAST_LABEL[h.status] ?? 'Hold'} · ${h.hostel}, ${h.room}`}</Txt>
+            <Txt variant="bodySm" color={colors.secondary}>
+              {h.status === 'expired' && h.expiresAt ? expiredAgo(h.expiresAt, now) : new Date(h.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+            </Txt>
           </View>
         ))}
         {holds.length === 0 && <Txt variant="body" color={colors.secondary}>No holds yet</Txt>}
@@ -55,9 +69,18 @@ export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'
 }
 
 export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Profile'>) {
-  const [sleep, setSleep] = useState(120 / 342);
-  const [study, setStudy] = useState('Quiet');
-  const [smoking, setSmoking] = useState('No');
+  const { profile, saveProfile, toast } = useApp();
+  const [sleep, setSleep] = useState(profile?.sleeps ?? 0.35);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const save = (patch: Parameters<typeof saveProfile>[0]) => saveProfile(patch).catch(() => toast('Could not save. Check your connection.'));
+  const onSleep = (v: number) => {
+    setSleep(v);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => save({ sleeps: v }), 600);
+  };
 
   const row = (label: string, onPress?: () => void) => (
     <Pressable
@@ -79,10 +102,10 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
             <Icon name="user" size={32} />
           </View>
           <View style={{ flex: 1, gap: 4 }}>
-            <Txt variant="action">Hamza Khan</Txt>
-            <Txt variant="bodySm">BS CS - 24P-0621</Txt>
+            <Txt variant="action">{profile?.full_name ?? 'Your name'}</Txt>
+            <Txt variant="bodySm">{profile?.roll_no ?? profile?.email}</Txt>
           </View>
-          <Button label="Edit" variant="secondary" height={48} width={64} onPress={() => Alert.alert('Edit profile', 'Profile editing is not wired up yet.')} />
+          <Button label="Edit" variant="secondary" height={48} width={64} onPress={() => navigation.navigate('Welcome', { editing: true })} />
         </View>
         <Txt variant="heading">My lifestyle</Txt>
         <View style={{ gap: 8 }}>
@@ -91,18 +114,18 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
             <Txt variant="caption" color={colors.secondary}>early</Txt>
             <Txt variant="caption" color={colors.secondary}>late</Txt>
           </View>
-          <Slider label="Sleep time" value={sleep} onChange={setSleep} />
+          <Slider label="Sleep time" value={sleep} onChange={onSleep} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <Txt variant="label" style={{ flex: 1 }}>Study</Txt>
-          <Segmented options={['Quiet', 'Social']} value={study} onChange={setStudy} />
+          <Segmented options={['Quiet', 'Social']} value={profile?.study ?? 'Quiet'} onChange={(v) => save({ study: v as 'Quiet' | 'Social' })} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <Txt variant="label" style={{ flex: 1 }}>Smoking</Txt>
-          <Segmented options={['No', 'Yes']} value={smoking} onChange={setSmoking} />
+          <Segmented options={['No', 'Yes']} value={profile?.smoking ?? 'No'} onChange={(v) => save({ smoking: v as 'No' | 'Yes' })} />
         </View>
         <View>
-          {row('Past groups')}
+          {row('Past groups', () => navigation.navigate('Holds'))}
           {row('Settings', () => navigation.navigate('Settings'))}
         </View>
       </ScrollView>
@@ -112,14 +135,16 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
 }
 
 export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Settings'>) {
-  const [t, setT] = useState({ hold: true, bed: true, invites: true });
-  const toggleRow = (label: string, key: keyof typeof t) => (
+  const { profile, saveProfile, toast } = useApp();
+  const isOwner = profile?.role === 'owner';
+
+  const toggleRow = (label: string, key: 'notify_hold_expiry' | 'notify_new_beds' | 'notify_group_invites') => (
     <View style={{ flexDirection: 'row', alignItems: 'center', height: 56, gap: 16 }}>
       <Txt variant="body" style={{ flex: 1 }}>{label}</Txt>
       <Switch
         accessibilityLabel={label}
-        value={t[key]}
-        onValueChange={(v) => setT((s) => ({ ...s, [key]: v }))}
+        value={profile?.[key] ?? true}
+        onValueChange={(v) => saveProfile({ [key]: v } as never).catch(() => toast('Could not save. Check your connection.'))}
         trackColor={{ false: colors.divider, true: colors.teal }}
         thumbColor={colors.white}
       />
@@ -137,12 +162,13 @@ export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Set
   );
   return (
     <Screen>
-      <Header title="Settings" onBack={navigation.goBack} />
+      <Header title="Settings" onBack={isOwner ? undefined : navigation.goBack} home={!isOwner} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
+        <Txt variant="bodySm" color={colors.secondary}>{profile?.email}</Txt>
         <View>
-          {toggleRow('Hold-expiry reminders', 'hold')}
-          {toggleRow('New-bed alerts', 'bed')}
-          {toggleRow('Group invites', 'invites')}
+          {toggleRow(isOwner ? 'New request alerts' : 'Hold-expiry reminders', 'notify_hold_expiry')}
+          {!isOwner && toggleRow('New-bed alerts', 'notify_new_beds')}
+          {!isOwner && toggleRow('Group invites', 'notify_group_invites')}
         </View>
         <View>
           {linkRow('Language: English')}
@@ -151,8 +177,9 @@ export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Set
         </View>
       </ScrollView>
       <Footer>
-        <Button label="Log out" variant="secondary" onPress={() => resetTo('Onboarding')} />
+        <Button label="Log out" variant="secondary" onPress={() => signOut()} />
       </Footer>
+      {isOwner && <BottomNav active="Settings" items={ownerTabs} onNavigate={(k) => navigateTab(navigation as never, k)} />}
     </Screen>
   );
 }

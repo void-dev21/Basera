@@ -1,4 +1,5 @@
 import React from 'react';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,40 +11,87 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { AppProvider } from './src/state/AppContext';
-import { RootParams, navRef } from './src/navigation/ref';
-import { Onboarding, VerifyEmail } from './src/screens/Auth';
+import { AppProvider, useApp } from './src/state/AppContext';
+import { RootParams, navRef, setHomeRoute } from './src/navigation/ref';
+import { isConfigured } from './src/lib/supabase';
+import { FullScreenMessage, Onboarding, VerifyEmail, Welcome } from './src/screens/Auth';
 import { Home } from './src/screens/Home';
 import { Empty, InviteFriends, Loading, Options, SearchForm } from './src/screens/Search';
-import { Booking, MoveIn, RequestFailed, RoomDetail, VisitSlot } from './src/screens/Booking';
+import { Booking, MoveIn, RequestFailed, RequestSent, RoomDetail, VisitSlot } from './src/screens/Booking';
 import { Holds, Profile, Settings } from './src/screens/Account';
+import { OwnerRequests, OwnerRooms } from './src/screens/Owner';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator<RootParams>();
 
-export default function App() {
-  const [loaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
-  if (fontError) console.warn('Font load failed, using system font:', fontError);
-  if (!loaded && !fontError) return null;
+// Shows the error on screen instead of a blank white page.
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingTop: 80 }}>
+        <FullScreenMessage title="Something went wrong" body={`${this.state.error.message}\n\n${this.state.error.stack ?? ''}`} />
+      </ScrollView>
+    );
+  }
+}
+
+function Root() {
+  const { ready, session, profile, refresh } = useApp();
+
+  if (!isConfigured) {
+    return (
+      <FullScreenMessage
+        title="Connect Supabase"
+        body={'Create a .env file with EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY (see .env.example and README), then restart with: npx expo start --clear'}
+      />
+    );
+  }
+  if (!ready) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.teal} />
+      </View>
+    );
+  }
+  if (session && !profile) {
+    return <FullScreenMessage title="Could not load your account" body="Check your connection and try again." action="Try again" onAction={refresh} />;
+  }
+
+  const role = !session ? 'guest' : profile!.role;
+  const needsName = role === 'student' && !profile!.full_name;
+  setHomeRoute(role === 'owner' ? 'OwnerRequests' : 'Home');
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <AppProvider>
-        <NavigationContainer ref={navRef}>
-          <Stack.Navigator
-            initialRouteName="Onboarding"
-            screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}
-          >
+    <NavigationContainer ref={navRef}>
+      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        {role === 'guest' ? (
+          <>
             <Stack.Screen name="Onboarding" component={Onboarding} />
             <Stack.Screen name="VerifyEmail" component={VerifyEmail} />
+          </>
+        ) : role === 'owner' ? (
+          <>
+            <Stack.Screen name="OwnerRequests" component={OwnerRequests} options={{ animation: 'fade' }} />
+            <Stack.Screen name="OwnerRooms" component={OwnerRooms} options={{ animation: 'fade' }} />
+            <Stack.Screen name="Settings" component={Settings} options={{ animation: 'fade' }} />
+          </>
+        ) : needsName ? (
+          <Stack.Screen name="Welcome" component={Welcome} />
+        ) : (
+          <>
             <Stack.Screen name="Home" component={Home} options={{ animation: 'fade' }} />
             <Stack.Screen name="SearchForm" component={SearchForm} />
             <Stack.Screen name="InviteFriends" component={InviteFriends} />
             <Stack.Screen name="Loading" component={Loading} options={{ animation: 'fade' }} />
             <Stack.Screen name="Options" component={Options} options={{ animation: 'fade' }} />
             <Stack.Screen name="RoomDetail" component={RoomDetail} />
-            <Stack.Screen name="Booking" component={Booking} options={{ gestureEnabled: false }} />
+            <Stack.Screen name="RequestSent" component={RequestSent} options={{ gestureEnabled: false }} />
+            <Stack.Screen name="Booking" component={Booking} />
             <Stack.Screen name="RequestFailed" component={RequestFailed} />
             <Stack.Screen name="VisitSlot" component={VisitSlot} />
             <Stack.Screen name="MoveIn" component={MoveIn} />
@@ -51,9 +99,30 @@ export default function App() {
             <Stack.Screen name="Holds" component={Holds} options={{ animation: 'fade' }} />
             <Stack.Screen name="Profile" component={Profile} options={{ animation: 'fade' }} />
             <Stack.Screen name="Settings" component={Settings} />
-          </Stack.Navigator>
-        </NavigationContainer>
-      </AppProvider>
+            <Stack.Screen name="Welcome" component={Welcome} />
+          </>
+        )}
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
+export default function App() {
+  const [loaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  if (fontError) console.warn('Font load failed, using system font:', fontError);
+  // Render once fonts load, or on failure (falls back to the system font) so we never hang on a blank screen.
+  if (!loaded && !fontError) {
+    return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  }
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <ErrorBoundary>
+        <AppProvider>
+          <Root />
+        </AppProvider>
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

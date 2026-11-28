@@ -13,7 +13,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Icon } from './Icon';
+import { Icon, IconName } from './Icon';
 import { PAD, colors, radius, type } from '../theme';
 import { goHome } from '../navigation/ref';
 
@@ -346,17 +346,33 @@ export function Slider({
 }
 
 /* ---------- Bottom nav ---------- */
-const tabs = [
+export type NavItem = { key: string; label: string; icon: IconName };
+
+const studentTabs: NavItem[] = [
   { key: 'Home', label: 'Home', icon: 'home' },
   { key: 'Search', label: 'Search', icon: 'search' },
   { key: 'Holds', label: 'Holds', icon: 'bookmark' },
   { key: 'Profile', label: 'Profile', icon: 'user' },
-] as const;
+];
 
-export function BottomNav({ active, onNavigate }: { active: (typeof tabs)[number]['key']; onNavigate: (k: string) => void }) {
+export const ownerTabs: NavItem[] = [
+  { key: 'OwnerRequests', label: 'Requests', icon: 'bookmark' },
+  { key: 'OwnerRooms', label: 'Rooms', icon: 'home' },
+  { key: 'Settings', label: 'Settings', icon: 'user' },
+];
+
+export function BottomNav({
+  active,
+  onNavigate,
+  items = studentTabs,
+}: {
+  active: string;
+  onNavigate: (k: string) => void;
+  items?: NavItem[];
+}) {
   return (
     <View style={{ height: 80, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 8 }}>
-      {tabs.map((t) => {
+      {items.map((t) => {
         const on = t.key === active;
         const c = on ? colors.teal : colors.secondary;
         return (

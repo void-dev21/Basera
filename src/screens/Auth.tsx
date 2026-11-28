@@ -1,32 +1,44 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Logo } from '../components/Icon';
 import { Button, Footer, Header, Screen, Txt } from '../components/ui';
+import { friendlyError, sendOtp, verifyOtp } from '../lib/api';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
-import { RootParams, resetTo } from '../navigation/ref';
+import { RootParams } from '../navigation/ref';
 
 const EMAIL_RE = /^[a-z0-9._-]+@nu\.edu\.pk$/i;
 
 export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'Onboarding'>) {
-  const { email, setEmail, toast } = useApp();
-  const [error, setError] = useState(false);
+  const { email, setEmail } = useApp();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
-    if (!EMAIL_RE.test(email.trim())) {
-      setError(true);
+  const submit = async () => {
+    const e = email.trim().toLowerCase();
+    // Students must use @nu.edu.pk. Hostel owners are approved separately, so only the
+    // student domain is checked here and the server makes the final call.
+    if (!e.includes('@')) {
+      setError('Enter your university email');
       return;
     }
-    setError(false);
-    navigation.navigate('VerifyEmail');
+    setBusy(true);
+    setError(null);
+    try {
+      await sendOtp(e);
+      setEmail(e);
+      navigation.navigate('VerifyEmail');
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Screen>
-      <View style={{ minHeight: 56, paddingHorizontal: PAD, flexDirection: 'row', alignItems: 'center' }}>
-        <Button label="Skip" variant="text" height={48} width={64} onPress={() => resetTo('Home')} />
-      </View>
+      <View style={{ minHeight: 56 }} />
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, paddingHorizontal: PAD, paddingBottom: PAD }}>
         <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
           <Logo />
@@ -44,7 +56,7 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
             value={email}
             onChangeText={(t) => {
               setEmail(t);
-              setError(false);
+              setError(null);
             }}
             placeholder="24p-0621@nu.edu.pk"
             placeholderTextColor={colors.secondary}
@@ -64,9 +76,9 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
               color: colors.ink,
             }}
           />
-          {error && <Txt variant="caption" color={colors.secondary}>Use your FAST email ending in @nu.edu.pk</Txt>}
+          {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
         </View>
-        <Button label="Continue with university email" onPress={submit} style={{ width: '100%' }} />
+        <Button label={busy ? 'Sending code…' : 'Continue with university email'} disabled={busy} onPress={submit} style={{ width: '100%' }} />
       </View>
       <View style={{ paddingHorizontal: PAD, paddingBottom: PAD }}>
         <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>FAST students only</Txt>
@@ -78,14 +90,38 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
 export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, 'VerifyEmail'>) {
   const { email, toast } = useApp();
   const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const ref = useRef<TextInput>(null);
-  const shownEmail = email || '24p-0621@nu.edu.pk';
+
+  // On success the auth listener in AppContext picks up the session and the app moves on by itself.
+  const verify = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyOtp(email, code);
+    } catch (e) {
+      setError('That code is not right or has expired.');
+      console.warn(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    try {
+      await sendOtp(email);
+      toast('Code sent again');
+    } catch (e) {
+      setError(friendlyError(e));
+    }
+  };
 
   return (
     <Screen>
-      <Header title="Check your email" onBack={navigation.goBack} />
+      <Header title="Check your email" onBack={navigation.goBack} home={false} />
       <View style={{ flex: 1, paddingHorizontal: PAD, paddingTop: 16, gap: 16 }}>
-        <Txt variant="body">{`We sent a 6-digit code to\n${shownEmail}`}</Txt>
+        <Txt variant="body">{`We sent a 6-digit code to\n${email}`}</Txt>
         <Pressable onPress={() => ref.current?.focus()} accessibilityLabel="Verification code">
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -117,11 +153,70 @@ export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, '
             style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
           />
         </Pressable>
-        <Button label="Resend code" variant="text" onPress={() => toast('Code sent again')} />
+        {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
+        <Button label="Resend code" variant="text" onPress={resend} />
       </View>
       <Footer>
-        <Button label="Verify" disabled={code.length !== 6} onPress={() => resetTo('Home')} />
+        <Button label={busy ? 'Verifying…' : 'Verify'} disabled={code.length !== 6 || busy} onPress={verify} />
       </Footer>
+    </Screen>
+  );
+}
+
+// Not in the Figma file: asks for a name once after the first login (and when "Edit" is tapped).
+export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams, 'Welcome'>) {
+  const { profile, saveProfile } = useApp();
+  const editing = route.params?.editing ?? false;
+  const [name, setName] = useState(profile?.full_name ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveProfile({ full_name: name.trim() });
+      if (editing) navigation.goBack();
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <Header title={editing ? 'Edit profile' : 'Welcome to Basera'} onBack={editing ? navigation.goBack : undefined} home={false} />
+      <View style={{ flex: 1, padding: PAD, paddingTop: 16, gap: 16 }}>
+        <Txt variant="body">{editing ? 'Update the name shown to hostel owners and your group.' : 'What should we call you? Hostel owners see this name on your requests.'}</Txt>
+        <TextInput
+          value={name}
+          onChangeText={setName}
+          placeholder="Your name"
+          placeholderTextColor={colors.secondary}
+          autoCapitalize="words"
+          maxLength={40}
+          accessibilityLabel="Your name"
+          style={{ height: 56, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+        />
+        {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
+      </View>
+      <Footer>
+        <Button label={busy ? 'Saving…' : 'Continue'} disabled={name.trim().length < 2 || busy} onPress={save} />
+      </Footer>
+    </Screen>
+  );
+}
+
+export function FullScreenMessage({ title, body, action, onAction, busy }: { title: string; body: string; action?: string; onAction?: () => void; busy?: boolean }) {
+  return (
+    <Screen>
+      <View style={{ flex: 1, padding: PAD, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+        {busy && <ActivityIndicator color={colors.teal} />}
+        <Txt variant="heading" style={{ textAlign: 'center' }}>{title}</Txt>
+        <Txt variant="body" style={{ textAlign: 'center' }}>{body}</Txt>
+        {action && onAction && <Button label={action} onPress={onAction} style={{ alignSelf: 'stretch' }} />}
+      </View>
     </Screen>
   );
 }

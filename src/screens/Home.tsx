@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, IconButton, Screen, Txt } from '../components/ui';
@@ -9,16 +9,41 @@ import { useApp } from '../state/AppContext';
 import { PAD, colors, radius } from '../theme';
 
 export function navigateTab(nav: { navigate: (n: never, p?: never) => void }, key: string) {
-  const map: Record<string, keyof RootParams> = { Home: 'Home', Search: 'SearchForm', Holds: 'Holds', Profile: 'Profile' };
+  const map: Record<string, keyof RootParams> = {
+    Home: 'Home',
+    Search: 'SearchForm',
+    Holds: 'Holds',
+    Profile: 'Profile',
+    OwnerRequests: 'OwnerRequests',
+    OwnerRooms: 'OwnerRooms',
+    Settings: 'Settings',
+  };
   nav.navigate(map[key] as never);
 }
 
+export function useRefreshing() {
+  const { refresh } = useApp();
+  const [refreshing, setRefreshing] = React.useState(false);
+  return (
+    <RefreshControl
+      refreshing={refreshing}
+      tintColor={colors.teal}
+      onRefresh={async () => {
+        setRefreshing(true);
+        await refresh();
+        setRefreshing(false);
+      }}
+    />
+  );
+}
+
 export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>) {
-  const { holds, alerts, now, setSearch, resetInvites } = useApp();
-  const active = holds.filter((h) => h.expiresAt > now);
+  const { holds, notifications, now, profile, setSearch, setGroupNames } = useApp();
+  const live = holds.filter((h) => (h.status === 'requested' || h.status === 'accepted') && (h.expiresAt ?? Infinity) > now);
+  const first = profile?.full_name?.split(' ')[0] ?? '';
 
   const startSearch = (mode: 'group' | 'solo') => {
-    resetInvites();
+    setGroupNames([]);
     setSearch({ mode, groupSize: mode === 'solo' ? 1 : 4 });
     navigation.navigate('SearchForm');
   };
@@ -27,10 +52,10 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 16, paddingHorizontal: PAD }}>
         <IconButton icon="home" label="Home" bg={colors.tint} />
-        <Txt variant="title" style={{ flex: 1 }}>Hi Hamza</Txt>
+        <Txt variant="title" style={{ flex: 1 }} numberOfLines={1}>{first ? `Hi ${first}` : 'Hi'}</Txt>
         <IconButton icon="user" label="Profile" bg={colors.tint} round onPress={() => navigation.navigate('Profile')} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} refreshControl={useRefreshing()}>
         <Card onPress={() => startSearch('group')} style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <Icon name="users" size={32} />
           <View style={{ flex: 1, gap: 4 }}>
@@ -49,37 +74,40 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
         </Card>
 
         <Txt variant="heading">Your holds</Txt>
-        {active.length === 0 ? (
+        {live.length === 0 ? (
           <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, paddingVertical: 16 }}>
             <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>No active holds</Txt>
           </View>
         ) : (
-          active.map((h) => (
+          live.map((h) => (
             <Card key={h.id} style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Txt variant="action">{`${h.hostel}, ${h.room}`}</Txt>
-                <Txt variant="bodySm">{`${h.beds} beds held`}</Txt>
-                <Badge label={timeLeft(h.expiresAt, now)} />
+                <Txt variant="bodySm">{h.status === 'requested' ? `${h.beds} beds requested` : `${h.beds} beds held`}</Txt>
+                <Badge label={h.status === 'requested' ? 'Waiting for owner' : timeLeft(h.expiresAt!, now)} />
               </View>
-              <Button
-                label="Visit"
-                height={48}
-                width={80}
-                onPress={() => navigation.navigate(h.visit ? 'MoveIn' : 'VisitSlot', { holdId: h.id })}
-              />
+              {h.status === 'accepted' && (
+                <Button
+                  label="Visit"
+                  height={48}
+                  width={80}
+                  onPress={() => navigation.navigate(h.visit ? 'MoveIn' : 'VisitSlot', { holdId: h.id })}
+                />
+              )}
             </Card>
           ))
         )}
 
         <Txt variant="heading">Alerts</Txt>
-        {alerts.length === 0 ? (
+        {notifications.length === 0 ? (
           <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, paddingVertical: 16 }}>
             <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>No alerts yet</Txt>
           </View>
         ) : (
-          alerts.map((a, i) => (
-            <Card key={i}>
-              <Txt variant="bodySm">{a}</Txt>
+          notifications.slice(0, 5).map((n) => (
+            <Card key={n.id} style={{ gap: 4 }}>
+              <Txt variant="action">{n.title}</Txt>
+              <Txt variant="bodySm">{n.body}</Txt>
             </Card>
           ))
         )}

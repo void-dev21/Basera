@@ -1,26 +1,32 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Session } from '@supabase/supabase-js';
 import { Icon } from '../components/Icon';
 import { Button, Txt } from '../components/ui';
-import { Hold, SearchParams, defaultSearch, seedHolds } from '../data';
+import { Hold, SearchParams, defaultSearch } from '../data';
+import * as api from '../lib/api';
+import { Notif, Profile } from '../lib/api';
+import { registerForPush } from '../lib/push';
+import { isConfigured, supabase } from '../lib/supabase';
 import { goHome } from '../navigation/ref';
 import { colors, radius } from '../theme';
 
 type Ctx = {
+  ready: boolean;
+  session: Session | null;
+  profile: Profile | null;
   email: string;
   setEmail: (e: string) => void;
   search: SearchParams;
   setSearch: (p: Partial<SearchParams>) => void;
-  invited: string[];
-  invite: (name: string) => void;
-  resetInvites: () => void;
+  groupNames: string[];
+  setGroupNames: (n: string[]) => void;
   holds: Hold[];
-  addHold: (h: Hold) => void;
-  updateHold: (id: string, patch: Partial<Hold>) => void;
+  notifications: Notif[];
+  refresh: () => Promise<void>;
+  saveProfile: (patch: Parameters<typeof api.updateProfile>[1]) => Promise<void>;
   requestRelease: (id: string) => void;
-  alerts: string[];
-  addAlert: (a: string) => void;
   toast: (msg: string) => void;
   now: number;
 };
@@ -29,38 +35,109 @@ const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(!isConfigured);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [email, setEmail] = useState('');
   const [search, setSearchState] = useState<SearchParams>(defaultSearch);
-  const [invited, setInvited] = useState<string[]>([]);
-  const [holds, setHolds] = useState<Hold[]>(seedHolds);
-  const [alerts, setAlerts] = useState<string[]>([]);
+  const [groupNames, setGroupNames] = useState<string[]>([]);
+  const [holds, setHolds] = useState<Hold[]>([]);
+  const [notifications, setNotifications] = useState<Notif[]>([]);
   const [releasing, setReleasing] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const [message, setMessage] = useState<string | null>(null);
+  const uid = session?.user.id;
+
+  // --- session
+  useEffect(() => {
+    if (!isConfigured) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (!data.session) setReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      setSession(s);
+      if (!s) {
+        setProfile(null);
+        setHolds([]);
+        setNotifications([]);
+        setReady(true);
+      }
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
 
+  const refresh = useCallback(async () => {
+    if (!uid) return;
+    try {
+      const p = await api.fetchProfile(uid);
+      setProfile(p);
+      if (p.role === 'student') {
+        const [h, n] = await Promise.all([api.fetchMyHolds(uid), api.fetchNotifications(uid)]);
+        setHolds(h);
+        setNotifications(n);
+      } else {
+        setNotifications(await api.fetchNotifications(uid));
+      }
+    } catch (e) {
+      console.warn('refresh failed', e);
+    } finally {
+      setReady(true);
+    }
+  }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    refresh();
+    registerForPush(uid);
+    // Live updates: owner accepts/declines, hold changes, new notifications.
+    const ch = supabase
+      .channel(`basera-${uid}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'holds' }, () => refresh())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, (payload) => {
+        setMessage((payload.new as { title?: string }).title ?? 'New notification');
+        refresh();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [uid, refresh]);
+
   const setSearch = useCallback((p: Partial<SearchParams>) => setSearchState((s) => ({ ...s, ...p })), []);
-  const invite = useCallback((n: string) => setInvited((l) => (l.includes(n) ? l : [...l, n])), []);
-  const resetInvites = useCallback(() => setInvited([]), []);
-  const addHold = useCallback((h: Hold) => setHolds((l) => [h, ...l]), []);
-  const updateHold = useCallback((id: string, patch: Partial<Hold>) => setHolds((l) => l.map((h) => (h.id === id ? { ...h, ...patch } : h))), []);
-  const addAlert = useCallback((a: string) => setAlerts((l) => [a, ...l]), []);
   const toast = useCallback((m: string) => setMessage(m), []);
 
-  const confirmRelease = () => {
-    setHolds((l) => l.filter((h) => h.id !== releasing));
+  const saveProfile: Ctx['saveProfile'] = useCallback(
+    async (patch) => {
+      if (!uid) return;
+      await api.updateProfile(uid, patch);
+      setProfile((p) => (p ? ({ ...p, ...patch } as Profile) : p));
+    },
+    [uid],
+  );
+
+  const confirmRelease = async () => {
+    const id = releasing;
     setReleasing(null);
-    goHome();
-    setMessage('Beds released');
+    if (!id) return;
+    try {
+      await api.releaseHold(id);
+      await refresh();
+      goHome();
+      setMessage('Beds released');
+    } catch (e) {
+      setMessage(api.friendlyError(e));
+    }
   };
 
   const value = useMemo(
-    () => ({ email, setEmail, search, setSearch, invited, invite, resetInvites, holds, addHold, updateHold, requestRelease: setReleasing, alerts, addAlert, toast, now }),
-    [email, search, setSearch, invited, invite, resetInvites, holds, addHold, updateHold, alerts, addAlert, toast, now],
+    () => ({ ready, session, profile, email, setEmail, search, setSearch, groupNames, setGroupNames, holds, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
+    [ready, session, profile, email, search, setSearch, groupNames, holds, notifications, refresh, saveProfile, toast, now],
   );
 
   return (
@@ -103,7 +180,7 @@ function ToastHost({ message, onDone }: { message: string | null; onDone: () => 
         setShown(null);
         onDone();
       });
-    }, 2400);
+    }, 2800);
     return () => clearTimeout(t);
   }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -116,17 +193,18 @@ function ToastHost({ message, onDone }: { message: string | null; onDone: () => 
     >
       <View
         style={{
-          height: 56,
+          minHeight: 56,
           borderRadius: radius.card,
           backgroundColor: colors.tint,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 8,
           paddingHorizontal: 16,
+          paddingVertical: 8,
         }}
       >
         <Icon name="check" />
-        <Txt variant="label">{shown}</Txt>
+        <Txt variant="label" style={{ flex: 1 }}>{shown}</Txt>
       </View>
     </Animated.View>
   );

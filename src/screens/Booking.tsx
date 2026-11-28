@@ -3,42 +3,52 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ErrorAlert, Icon, SuccessTick } from '../components/Icon';
 import { Badge, Button, Card, Footer, Header, Screen, Txt } from '../components/ui';
-import { VISIT_DAYS, VISIT_TIMES, getOption, timeLeft, visitDate } from '../data';
+import { VISIT_DAYS, VISIT_TIMES, timeLeft, visitDate } from '../data';
+import { bookVisit, confirmMoveIn, friendlyError, releaseHold, requestBeds } from '../lib/api';
 import { RootParams, goHome } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
+import { searchCache } from './Search';
 
 export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootParams, 'RoomDetail'>) {
-  const { search, invited, addHold } = useApp();
+  const { profile, groupNames, refresh } = useApp();
   const [busy, setBusy] = useState(false);
-  const opt = getOption(route.params.optionId, search);
-  const beds = search.mode === 'solo' ? 1 : search.groupSize;
+  const opt = searchCache.options.find((o) => o.id === route.params.optionId);
 
-  // Mock owner response: Al-Noor Room 12 accepts; the others lose a bed to another student.
-  const request = () => {
+  if (!opt) {
+    return (
+      <Screen>
+        <Header title="Room" onBack={navigation.goBack} />
+        <View style={{ padding: PAD }}>
+          <Txt variant="body">These results are out of date. Go back and search again.</Txt>
+        </View>
+      </Screen>
+    );
+  }
+
+  const beds = opt.parts.reduce((s, p) => s + p.beds, 0);
+  const group = [profile?.full_name ?? 'Me', ...groupNames].slice(0, beds);
+
+  const request = async () => {
     setBusy(true);
-    setTimeout(() => {
+    const made: string[] = [];
+    try {
+      for (const p of opt.parts) made.push(await requestBeds(p.roomId, p.beds, group));
+      await refresh();
+      navigation.replace('RequestSent');
+    } catch (e) {
+      // A split request is all-or-nothing: undo whatever was already reserved.
+      await Promise.all(made.map((id) => releaseHold(id).catch(() => undefined)));
+      await refresh();
+      navigation.navigate('RequestFailed', { message: `${friendlyError(e)}\nNothing was held.` });
+    } finally {
       setBusy(false);
-      if (opt.id === 'opt1') {
-        addHold({
-          id: `h${Date.now()}`,
-          hostel: opt.hostel,
-          room: opt.room,
-          beds,
-          price: opt.price,
-          expiresAt: Date.now() + 48 * 3600 * 1000,
-          group: ['Hamza', ...invited],
-        });
-        navigation.replace('Booking');
-      } else {
-        navigation.navigate('RequestFailed', { message: 'Another student booked bed 3\na minute ago' });
-      }
-    }, 900);
+    }
   };
 
   return (
     <Screen>
-      <Header title={`${opt.hostel} - ${opt.room}`} onBack={navigation.goBack} />
+      <Header title={opt.where} onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         <View style={{ height: 208, borderRadius: radius.card, backgroundColor: colors.divider, overflow: 'hidden' }}>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -49,20 +59,25 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
           </View>
         </View>
         <Txt variant="action" style={{ textAlign: 'center' }}>{`Rs ${opt.price.toLocaleString('en-US')} per bed | ${opt.walk} min walk`}</Txt>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {Array.from({ length: Math.min(beds, 4) }).map((_, i) => (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {Array.from({ length: beds }).map((_, i) => (
             <View
               key={i}
               accessibilityLabel={`Bed ${i + 1} free`}
-              style={{ flex: 1, height: 88, borderRadius: radius.card, borderWidth: 1, borderColor: colors.bedBorder, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              style={{ width: '23%', flexGrow: 1, height: 88, borderRadius: radius.card, borderWidth: 1, borderColor: colors.bedBorder, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', gap: 8 }}
             >
               <Icon name="check" />
               <Txt variant="label" color={colors.teal}>Free</Txt>
             </View>
           ))}
         </View>
+        {opt.parts.length > 1 && (
+          <Txt variant="bodySm" color={colors.secondary}>
+            {opt.parts.map((p) => `${p.beds} bed${p.beds === 1 ? '' : 's'} in ${p.hostel}, Room ${p.room}`).join(' · ')}
+          </Txt>
+        )}
         <Txt variant="heading">Facilities</Txt>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, rowGap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {opt.facilities.map((f) => (
             <View key={f} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, width: '31%' }}>
               <Icon name="check" size={16} color={colors.ink} />
@@ -72,31 +87,50 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
         </View>
       </ScrollView>
       <Footer>
-        <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>Owner confirmed vacancy 2 days ago</Txt>
+        <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>{`Owner ${opt.confirmed.toLowerCase().replace('confirmed', 'confirmed vacancy')}`}</Txt>
         <Button label={busy ? 'Requesting…' : 'Request beds'} disabled={busy} onPress={request} />
       </Footer>
     </Screen>
   );
 }
 
-export function Booking({ navigation }: NativeStackScreenProps<RootParams, 'Booking'>) {
+// Not in the Figma file: shown after a request is sent, while the owner decides.
+export function RequestSent({ navigation }: NativeStackScreenProps<RootParams, 'RequestSent'>) {
+  return (
+    <Screen>
+      <Header home />
+      <View style={{ flex: 1, padding: PAD, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+        <SuccessTick />
+        <Txt variant="title" style={{ textAlign: 'center' }}>Request sent</Txt>
+        <Txt variant="body" style={{ textAlign: 'center' }}>{'The owner has up to 12 hours to reply.\nWe’ll notify you as soon as they do.'}</Txt>
+      </View>
+      <Footer>
+        <Button label="See your holds" onPress={() => navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'Holds' }] })} />
+        <Button label="Back to home" variant="secondary" onPress={goHome} />
+      </Footer>
+    </Screen>
+  );
+}
+
+export function Booking({ navigation, route }: NativeStackScreenProps<RootParams, 'Booking'>) {
   const { holds, now, requestRelease } = useApp();
-  const hold = holds.find((h) => h.expiresAt > now);
+  const hold = holds.find((h) => h.id === route.params.holdId);
   useEffect(() => {
     if (!hold) goHome();
   }, [hold]);
   if (!hold) return null;
+  const waiting = hold.status === 'requested';
   return (
     <Screen>
       <Header home />
       <View style={{ flex: 1, padding: PAD, justifyContent: 'center', gap: 24 }}>
         <View style={{ alignItems: 'center', gap: 16 }}>
           <SuccessTick />
-          <Txt variant="title" style={{ textAlign: 'center' }}>Beds held!</Txt>
-          <Txt variant="body" style={{ textAlign: 'center' }}>The owner accepted your request</Txt>
+          <Txt variant="title" style={{ textAlign: 'center' }}>{waiting ? 'Request sent' : 'Beds held!'}</Txt>
+          <Txt variant="body" style={{ textAlign: 'center' }}>{waiting ? 'Waiting for the owner to reply' : 'The owner accepted your request'}</Txt>
         </View>
         <View style={{ alignItems: 'center' }}>
-          <Badge label={timeLeft(hold.expiresAt, now)} />
+          <Badge label={waiting || !hold.expiresAt ? 'Waiting for owner' : timeLeft(hold.expiresAt, now)} />
         </View>
         <Card style={{ gap: 8 }}>
           <Txt variant="action">{`${hold.hostel}, ${hold.room}`}</Txt>
@@ -105,7 +139,7 @@ export function Booking({ navigation }: NativeStackScreenProps<RootParams, 'Book
         </Card>
       </View>
       <Footer>
-        <Button label="Book a visit slot" onPress={() => navigation.navigate('VisitSlot', { holdId: hold.id })} />
+        {!waiting && <Button label="Book a visit slot" onPress={() => navigation.navigate('VisitSlot', { holdId: hold.id })} />}
         <Button label="Release beds" variant="secondary" onPress={() => requestRelease(hold.id)} />
       </Footer>
     </Screen>
@@ -126,17 +160,18 @@ export function RequestFailed({ navigation, route }: NativeStackScreenProps<Root
           <Txt variant="bodySm" style={{ textAlign: 'center' }}>Nothing was held. You were not charged</Txt>
         </View>
         <Button label="Try Again" onPress={navigation.goBack} />
-        <Button label="Go Back" variant="secondary" onPress={() => navigation.navigate('Options')} />
+        <Button label="Go Back" variant="secondary" onPress={() => navigation.navigate('SearchForm')} />
       </Footer>
     </Screen>
   );
 }
 
 export function VisitSlot({ navigation, route }: NativeStackScreenProps<RootParams, 'VisitSlot'>) {
-  const { holds, now, updateHold, toast } = useApp();
+  const { holds, now, refresh, toast } = useApp();
   const hold = holds.find((h) => h.id === route.params.holdId);
   const [day, setDay] = useState<(typeof VISIT_DAYS)[number] | null>(null);
   const [time, setTime] = useState<(typeof VISIT_TIMES)[number] | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const pill = (label: string, sel: boolean, onPress: () => void) => (
     <Pressable
@@ -150,11 +185,26 @@ export function VisitSlot({ navigation, route }: NativeStackScreenProps<RootPara
     </Pressable>
   );
 
+  const confirm = async () => {
+    if (!hold || !day || !time) return;
+    setBusy(true);
+    try {
+      await bookVisit(hold.id, `${visitDate(day)}, ${time}`);
+      await refresh();
+      toast('Visit booked');
+      goHome();
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Screen>
       <Header title="Book a visit slot" onBack={navigation.goBack} />
       <View style={{ flex: 1, padding: PAD, paddingTop: 16, gap: 16 }}>
-        {hold && (
+        {hold && hold.expiresAt && (
           <Txt variant="label">{`${hold.hostel}, ${hold.room.replace('Rm', 'Room')} - Beds held ${timeLeft(hold.expiresAt, now).replace(' left', '')}`}</Txt>
         )}
         <View style={{ gap: 24 }}>
@@ -163,16 +213,7 @@ export function VisitSlot({ navigation, route }: NativeStackScreenProps<RootPara
         </View>
       </View>
       <Footer>
-        <Button
-          label="Confirm slot"
-          disabled={!day || !time}
-          onPress={() => {
-            if (!hold || !day || !time) return;
-            updateHold(hold.id, { visit: `${visitDate(day)}, ${time}` });
-            toast('Visit booked');
-            goHome();
-          }}
-        />
+        <Button label={busy ? 'Booking…' : 'Confirm slot'} disabled={!day || !time || busy} onPress={confirm} />
       </Footer>
     </Screen>
   );
@@ -181,10 +222,27 @@ export function VisitSlot({ navigation, route }: NativeStackScreenProps<RootPara
 const CHECKS = ['Room checked', 'Security checked', 'Hot water works', 'Internet speed ok'];
 
 export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams, 'MoveIn'>) {
-  const { holds, requestRelease, toast } = useApp();
+  const { holds, requestRelease, refresh, toast } = useApp();
   const hold = holds.find((h) => h.id === route.params.holdId);
   const [done, setDone] = useState<string[]>([]);
   const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async () => {
+    if (!hold) return;
+    setBusy(true);
+    try {
+      await confirmMoveIn(hold.id);
+      await refresh();
+      toast('Move-in confirmed');
+      goHome();
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Screen>
       <Header title="Confirm Move-In After Visit" onBack={navigation.goBack} />
@@ -212,7 +270,15 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
           })}
         </View>
         <View style={{ minHeight: 104, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 16 }}>
-          <ReactNotes value={notes} onChange={setNotes} />
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            placeholder="Notes for the group…"
+            placeholderTextColor={colors.secondary}
+            accessibilityLabel="Notes for the group"
+            style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 72, textAlignVertical: 'top' }}
+          />
         </View>
       </ScrollView>
       <Footer>
@@ -220,29 +286,9 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
           <Icon name="info" />
           <Txt variant="label">No payment needed now</Txt>
         </View>
-        <Button
-          label="Confirm move-in"
-          onPress={() => {
-            toast('Move-in confirmed');
-            goHome();
-          }}
-        />
+        <Button label={busy ? 'Confirming…' : 'Confirm move-in'} disabled={busy || !hold} onPress={confirm} />
         <Button label="Release beds" variant="secondary" onPress={() => hold && requestRelease(hold.id)} />
       </Footer>
     </Screen>
-  );
-}
-
-function ReactNotes({ value, onChange }: { value: string; onChange: (t: string) => void }) {
-  return (
-    <TextInput
-      value={value}
-      onChangeText={onChange}
-      multiline
-      placeholder="Notes for the group…"
-      placeholderTextColor={colors.secondary}
-      accessibilityLabel="Notes for the group"
-      style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 72, textAlignVertical: 'top' }}
-    />
   );
 }

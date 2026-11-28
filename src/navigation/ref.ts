@@ -3,13 +3,15 @@ import { createNavigationContainerRef } from '@react-navigation/native';
 export type RootParams = {
   Onboarding: undefined;
   VerifyEmail: undefined;
+  Welcome: { editing?: boolean } | undefined;
   Home: undefined;
   SearchForm: undefined;
   InviteFriends: undefined;
   Loading: undefined;
   Options: undefined;
   RoomDetail: { optionId: string };
-  Booking: undefined;
+  RequestSent: undefined;
+  Booking: { holdId: string };
   VisitSlot: { holdId: string };
   MoveIn: { holdId: string };
   RequestFailed: { message: string };
@@ -17,14 +19,18 @@ export type RootParams = {
   Holds: undefined;
   Profile: undefined;
   Settings: undefined;
+  OwnerRequests: undefined;
+  OwnerRooms: undefined;
 };
 
 export const navRef = createNavigationContainerRef<RootParams>();
 
-export function goHome() {
-  if (navRef.isReady()) navRef.reset({ index: 0, routes: [{ name: 'Home' }] });
-}
+// The first screen after login depends on the account type; App.tsx sets this.
+let homeRoute: keyof RootParams = 'Home';
+export const setHomeRoute = (r: keyof RootParams) => {
+  homeRoute = r;
+};
 
-export function resetTo(name: keyof RootParams) {
-  if (navRef.isReady()) navRef.reset({ index: 0, routes: [{ name } as never] });
+export function goHome() {
+  if (navRef.isReady()) navRef.reset({ index: 0, routes: [{ name: homeRoute } as never] });
 }
