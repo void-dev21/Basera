@@ -3,7 +3,7 @@
 
 insert into public.owner_allowlist (email) values
   ('mukhtiar.197a@gmail.com'),
-  ('munawar.a1i.00021@gmail.com')
+  ('testing.4769@gmail.com')
 on conflict do nothing;
 
 do $$
@@ -17,7 +17,7 @@ begin
   insert into hostels (owner_email, name, walk_minutes)
     values ('mukhtiar.197a@gmail.com', 'Al-Noor Hostel', 8) returning id into v_alnoor;
   insert into hostels (owner_email, name, walk_minutes)
-    values ('munawar.a1i.00021@gmail.com', 'City Boys Hostel', 14) returning id into v_city;
+    values ('testing.4769@gmail.com', 'City Boys Hostel', 14) returning id into v_city;
 
   for r in
     select * from (values
