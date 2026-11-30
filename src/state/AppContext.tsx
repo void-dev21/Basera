@@ -16,6 +16,7 @@ type Ctx = {
   ready: boolean;
   session: Session | null;
   profile: Profile | null;
+  loadError: string | null;
   email: string;
   setEmail: (e: string) => void;
   search: SearchParams;
@@ -38,6 +39,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(!isConfigured);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [search, setSearchState] = useState<SearchParams>(defaultSearch);
   const [groupNames, setGroupNames] = useState<string[]>([]);
@@ -77,6 +79,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const p = await api.fetchProfile(uid);
       setProfile(p);
+      setLoadError(null);
       if (p.role === 'student') {
         const [h, n] = await Promise.all([api.fetchMyHolds(uid), api.fetchNotifications(uid)]);
         setHolds(h);
@@ -86,6 +89,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (e) {
       console.warn('refresh failed', e);
+      setLoadError(api.friendlyError(e));
     } finally {
       setReady(true);
     }
@@ -136,8 +140,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value = useMemo(
-    () => ({ ready, session, profile, email, setEmail, search, setSearch, groupNames, setGroupNames, holds, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
-    [ready, session, profile, email, search, setSearch, groupNames, holds, notifications, refresh, saveProfile, toast, now],
+    () => ({ ready, session, profile, loadError, email, setEmail, search, setSearch, groupNames, setGroupNames, holds, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
+    [ready, session, profile, loadError, email, search, setSearch, groupNames, holds, notifications, refresh, saveProfile, toast, now],
   );
 
   return (

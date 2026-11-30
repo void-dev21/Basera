@@ -2,8 +2,8 @@
 -- Replace the owner emails with real ones: owners sign in with that email.
 
 insert into public.owner_allowlist (email) values
-  ('mukhtiar.197a@gmail.com'),
-  ('testing.4769@gmail.com')
+  ('owner.alnoor@example.com'),
+  ('owner.cityboys@example.com')
 on conflict do nothing;
 
 do $$
@@ -15,9 +15,9 @@ declare
   i int;
 begin
   insert into hostels (owner_email, name, walk_minutes)
-    values ('mukhtiar.197a@gmail.com', 'Al-Noor Hostel', 8) returning id into v_alnoor;
+    values ('owner.alnoor@example.com', 'Al-Noor Hostel', 8) returning id into v_alnoor;
   insert into hostels (owner_email, name, walk_minutes)
-    values ('testing.4769@gmail.com', 'City Boys Hostel', 14) returning id into v_city;
+    values ('owner.cityboys@example.com', 'City Boys Hostel', 14) returning id into v_city;
 
   for r in
     select * from (values

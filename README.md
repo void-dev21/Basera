@@ -78,3 +78,19 @@ src/lib/                     supabase client, api calls, matching, push
 src/state/AppContext.tsx     session, profile, holds, live updates, toasts
 src/screens/                 Auth, Home, Search, Booking, Account, Owner
 ```
+
+## Troubleshooting
+
+**"Could not load your account"** – you are signed in but have no row in `profiles` (the account was created
+before the schema/trigger existed). Backfill it in the SQL editor:
+
+```sql
+insert into public.profiles (id, email, role, roll_no)
+select u.id, lower(u.email),
+       case when exists (select 1 from owner_allowlist o where lower(o.email) = lower(u.email))
+            then 'owner'::user_role else 'student'::user_role end,
+       case when not exists (select 1 from owner_allowlist o where lower(o.email) = lower(u.email))
+            then upper(split_part(lower(u.email), '@', 1)) end
+from auth.users u
+where not exists (select 1 from public.profiles p where p.id = u.id);
+```

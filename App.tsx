@@ -14,6 +14,7 @@ import {
 import { AppProvider, useApp } from './src/state/AppContext';
 import { RootParams, navRef, setHomeRoute } from './src/navigation/ref';
 import { isConfigured } from './src/lib/supabase';
+import { signOut } from './src/lib/api';
 import { FullScreenMessage, Onboarding, VerifyEmail, Welcome } from './src/screens/Auth';
 import { Home } from './src/screens/Home';
 import { Empty, InviteFriends, Loading, Options, SearchForm } from './src/screens/Search';
@@ -41,7 +42,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err
 }
 
 function Root() {
-  const { ready, session, profile, refresh } = useApp();
+  const { ready, session, profile, loadError, refresh } = useApp();
 
   if (!isConfigured) {
     return (
@@ -59,7 +60,16 @@ function Root() {
     );
   }
   if (session && !profile) {
-    return <FullScreenMessage title="Could not load your account" body="Check your connection and try again." action="Try again" onAction={refresh} />;
+    return (
+      <FullScreenMessage
+        title="Could not load your account"
+        body={`${loadError ?? 'Check your connection and try again.'}\n\nIf this says the row was not found, your profile was not created at sign-up. See the README (profile backfill).`}
+        action="Try again"
+        onAction={refresh}
+        secondaryAction="Log out"
+        onSecondary={() => signOut()}
+      />
+    );
   }
 
   const role = !session ? 'guest' : profile!.role;

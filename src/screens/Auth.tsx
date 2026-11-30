@@ -8,7 +8,7 @@ import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
 import { RootParams } from '../navigation/ref';
 
-const EMAIL_RE = /^[a-z0-9._-]+@nu\.edu\.pk$/i;
+export const OTP_LENGTH = 6; // must match "Email OTP Length" in Supabase (Auth > Providers > Email)
 
 export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'Onboarding'>) {
   const { email, setEmail } = useApp();
@@ -121,14 +121,15 @@ export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, '
     <Screen>
       <Header title="Check your email" onBack={navigation.goBack} home={false} />
       <View style={{ flex: 1, paddingHorizontal: PAD, paddingTop: 16, gap: 16 }}>
-        <Txt variant="body">{`We sent a 6-digit code to\n${email}`}</Txt>
+        <Txt variant="body">{`We sent a ${OTP_LENGTH}-digit code to\n${email}`}</Txt>
         <Pressable onPress={() => ref.current?.focus()} accessibilityLabel="Verification code">
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            {[0, 1, 2, 3, 4, 5].map((i) => (
+            {Array.from({ length: OTP_LENGTH }, (_, i) => i).map((i) => (
               <View
                 key={i}
                 style={{
-                  width: 50,
+                  flex: 1,
+                  marginHorizontal: 2,
                   height: 56,
                   borderRadius: radius.card,
                   borderWidth: i === code.length ? 2 : 1,
@@ -145,9 +146,9 @@ export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, '
           <TextInput
             ref={ref}
             value={code}
-            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
+            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, OTP_LENGTH))}
             keyboardType="number-pad"
-            maxLength={6}
+            maxLength={OTP_LENGTH}
             autoFocus
             textContentType="oneTimeCode"
             style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
@@ -157,7 +158,7 @@ export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, '
         <Button label="Resend code" variant="text" onPress={resend} />
       </View>
       <Footer>
-        <Button label={busy ? 'Verifying…' : 'Verify'} disabled={code.length !== 6 || busy} onPress={verify} />
+        <Button label={busy ? 'Verifying…' : 'Verify'} disabled={code.length !== OTP_LENGTH || busy} onPress={verify} />
       </Footer>
     </Screen>
   );
@@ -208,7 +209,7 @@ export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams
   );
 }
 
-export function FullScreenMessage({ title, body, action, onAction, busy }: { title: string; body: string; action?: string; onAction?: () => void; busy?: boolean }) {
+export function FullScreenMessage({ title, body, action, onAction, busy, secondaryAction, onSecondary }: { title: string; body: string; action?: string; onAction?: () => void; busy?: boolean; secondaryAction?: string; onSecondary?: () => void }) {
   return (
     <Screen>
       <View style={{ flex: 1, padding: PAD, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
@@ -216,6 +217,7 @@ export function FullScreenMessage({ title, body, action, onAction, busy }: { tit
         <Txt variant="heading" style={{ textAlign: 'center' }}>{title}</Txt>
         <Txt variant="body" style={{ textAlign: 'center' }}>{body}</Txt>
         {action && onAction && <Button label={action} onPress={onAction} style={{ alignSelf: 'stretch' }} />}
+        {secondaryAction && onSecondary && <Button label={secondaryAction} variant="secondary" onPress={onSecondary} style={{ alignSelf: 'stretch' }} />}
       </View>
     </Screen>
   );

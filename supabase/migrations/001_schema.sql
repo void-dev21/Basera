@@ -8,6 +8,8 @@ create type bed_status  as enum ('free', 'held', 'occupied');
 
 -- Emails of approved hostel owners. Everyone else must be @nu.edu.pk.
 create table public.owner_allowlist (email text primary key);
+-- Extra non-FAST emails allowed to sign up as students (testing, pilots).
+create table public.student_allowlist (email text primary key);
 
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -128,7 +130,8 @@ declare
 begin
   if exists (select 1 from owner_allowlist where lower(email) = v_email) then
     v_role := 'owner';
-  elsif v_email like '%@nu.edu.pk' then
+  elsif v_email ~ '^[a-z0-9._+-]+@([a-z0-9-]+\.)?nu\.edu\.pk$'  -- nu.edu.pk and campus subdomains (pwr, isb, khi, lhr, cfd)
+     or exists (select 1 from student_allowlist where lower(email) = v_email) then
     v_role := 'student';
   else
     raise exception 'Only FAST (@nu.edu.pk) students or approved hostel owners can sign up';
@@ -160,6 +163,7 @@ group by r.id, h.id;
 -- ---------------------------------------------------------------- row level security
 
 alter table public.owner_allowlist enable row level security;  -- no policies: admin only
+alter table public.student_allowlist enable row level security;
 alter table public.profiles       enable row level security;
 alter table public.hostels        enable row level security;
 alter table public.rooms          enable row level security;
