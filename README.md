@@ -126,3 +126,7 @@ Sliders now use the native `@react-native-community/slider`; run `npm install` (
 ## Connection feedback
 
 All Supabase requests go through `src/lib/network.ts`: a thin progress bar appears at the top of the screen while the app is waiting, a "Slow connection" notice appears after 4 seconds, a "No internet" notice appears when a request fails, and requests give up after 30 seconds with a clear message. Any button whose label ends in "…" (Saving…, Sending code…) shows a spinner and is disabled.
+
+## Signing in without email (temporary)
+
+While email sending is not working, `src/config.ts` has `EMAIL_CODES_ENABLED = false`: the app uses email + password and sends no email. In Supabase go to Authentication > Providers > Email and switch **Confirm email** OFF. New emails are created on first sign-in; the same rules still apply (students need @nu.edu.pk, owners tick "I own a hostel"). When SMTP works, set it back to `true`.

@@ -74,6 +74,27 @@ export async function verifyOtp(email: string, token: string) {
   if (error) throw new Error(error.message);
 }
 
+// Email + password sign-in (used while emailed codes are switched off, see src/config.ts).
+// Signs in; if the account does not exist yet, creates it. Needs "Confirm email" OFF in Supabase.
+export async function passwordAuth(email: string, password: string, asOwner = false) {
+  const signIn = await supabase.auth.signInWithPassword({ email, password });
+  if (!signIn.error) return;
+  if (!/invalid login credentials/i.test(signIn.error.message)) throw new Error(signIn.error.message);
+  const up = await supabase.auth.signUp({
+    email,
+    password,
+    options: { data: asOwner ? { account_type: 'owner' } : undefined },
+  });
+  if (up.error) {
+    if (/already registered/i.test(up.error.message)) throw new Error('Wrong password for this email.');
+    throw new Error(up.error.message);
+  }
+  if (!up.data.session) {
+    // Either email confirmation is still on, or the email already exists with another sign-in method.
+    throw new Error('Wrong password, or this email was created with an emailed code. Use another email, or delete the user in Supabase (Authentication > Users) and try again.');
+  }
+}
+
 export const signOut = () => supabase.auth.signOut();
 
 /* ---------- profile ---------- */

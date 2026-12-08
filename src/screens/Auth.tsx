@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Logo } from '../components/Icon';
 import { Button, Footer, Header, Screen, Txt } from '../components/ui';
-import { friendlyError, sendOtp, verifyOtp } from '../lib/api';
+import { EMAIL_CODES_ENABLED } from '../config';
+import { friendlyError, passwordAuth, sendOtp, verifyOtp } from '../lib/api';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
 import { RootParams } from '../navigation/ref';
@@ -15,6 +16,7 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asOwner, setAsOwner] = useState(false);
+  const [password, setPassword] = useState('');
 
   const submit = async () => {
     const e = email.trim().toLowerCase();
@@ -24,12 +26,22 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
       setError(asOwner ? 'Enter your email' : 'Enter your university email');
       return;
     }
+    if (!EMAIL_CODES_ENABLED && password.length < 6) {
+      setError('Choose a password of at least 6 characters');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      await sendOtp(e, asOwner);
-      setEmail(e);
-      navigation.navigate('VerifyEmail');
+      if (EMAIL_CODES_ENABLED) {
+        await sendOtp(e, asOwner);
+        setEmail(e);
+        navigation.navigate('VerifyEmail');
+      } else {
+        // Signing in updates the session; App.tsx then switches to the right screens.
+        await passwordAuth(e, password, asOwner);
+        setEmail(e);
+      }
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -77,10 +89,37 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
               color: colors.ink,
             }}
           />
+          {!EMAIL_CODES_ENABLED && (
+            <TextInput
+              value={password}
+              onChangeText={(t) => {
+                setPassword(t);
+                setError(null);
+              }}
+              placeholder="Password (new here? choose one)"
+              placeholderTextColor={colors.secondary}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel="Password"
+              style={{
+                height: 56,
+                marginTop: 8,
+                borderRadius: radius.card,
+                borderWidth: 1,
+                borderColor: error ? colors.amber : colors.divider,
+                backgroundColor: colors.white,
+                paddingHorizontal: 16,
+                fontFamily: fonts.regular,
+                fontSize: 16,
+                color: colors.ink,
+              }}
+            />
+          )}
           {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
         </View>
         <Button
-          label={busy ? 'Sending code…' : asOwner ? 'Continue as hostel owner' : 'Continue with university email'}
+          label={busy ? (EMAIL_CODES_ENABLED ? 'Sending code…' : 'Signing in…') : asOwner ? 'Continue as hostel owner' : EMAIL_CODES_ENABLED ? 'Continue with university email' : 'Sign in / Sign up'}
           disabled={busy}
           onPress={submit}
           style={{ width: '100%' }}
