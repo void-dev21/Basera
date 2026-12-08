@@ -3,12 +3,15 @@
 export type Facility = 'Hot water' | 'Internet' | 'Security' | 'Mess' | 'AC';
 export const ALL_FACILITIES: Facility[] = ['Hot water', 'Internet', 'Security', 'Mess', 'AC'];
 
+export type Gender = 'any' | 'boys' | 'girls';
+
 export type SearchParams = {
   mode: 'group' | 'solo';
   groupSize: number;
   budget: number; // Rs per bed
   distance: number; // minutes walk
   facilities: Facility[];
+  gender: Gender; // hostel type to show
   priorities: { price: number; distance: number; facilities: number }; // 0..1
 };
 
@@ -21,6 +24,7 @@ export const defaultSearch: SearchParams = {
   budget: 12000,
   distance: 15,
   facilities: ['Hot water', 'Internet', 'Security'],
+  gender: 'any',
   priorities: { price: 0.5, distance: 0.3, facilities: 0.4 },
 };
 
@@ -31,6 +35,7 @@ export type HoldStatus = 'requested' | 'accepted' | 'declined' | 'expired' | 're
 export type Hold = {
   id: string;
   roomId: string;
+  hostelId: string;
   hostel: string;
   room: string;
   beds: number;

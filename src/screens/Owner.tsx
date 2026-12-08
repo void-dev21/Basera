@@ -1,11 +1,12 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Header, Screen, Txt, ownerTabs } from '../components/ui';
+import { Badge, BottomNav, Button, Card, Chip, Header, Screen, Txt, ownerTabs } from '../components/ui';
 import { ALL_FACILITIES, timeLeft } from '../data';
-import { Hostel, OwnerRequest, fetchMyHostel, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom } from '../lib/api';
+import { Hostel, OwnerRequest, fetchMyHostel, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, uploadRoomPhoto } from '../lib/api';
 import { RoomAvail } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
@@ -182,6 +183,14 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
             <Card key={r.room_id} style={{ gap: 8 }}>
               <Txt variant="action">{`Room ${r.number}`}</Txt>
               <Txt variant="bodySm" color={colors.secondary}>{`Floor ${r.floor} · Rs ${r.price_per_bed.toLocaleString('en-US')} per bed`}</Txt>
+              {r.rating_count ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Icon name="star" size={14} color={colors.amber} />
+                  <Txt variant="caption" color={colors.secondary}>{`${Number(r.rating_avg ?? 0).toFixed(1)} from ${r.rating_count} review${r.rating_count === 1 ? '' : 's'}`}</Txt>
+                </View>
+              ) : (
+                <Txt variant="caption" color={colors.secondary}>No reviews yet</Txt>
+              )}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
                 <View style={{ flex: 1 }}>
                   <Txt variant="label">{`${r.free_beds} of ${r.total_beds} beds free`}</Txt>
@@ -249,6 +258,7 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
   const [walk, setWalk] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [gender, setGender] = useState<'boys' | 'girls' | 'mixed'>('mixed');
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -263,6 +273,7 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
             setWalk(String(h.walk_minutes));
             setPhone(h.phone ?? '');
             setAddress(h.address ?? '');
+            setGender(h.gender ?? 'mixed');
           }
         } catch (e) {
           toast(friendlyError(e));
@@ -282,7 +293,7 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
     if (!w || w < 1 || w > 120) return toast('Enter the walking time in minutes (1–120)');
     setSaving(true);
     try {
-      await saveHostel({ name: name.trim(), walk: w, phone: phone.trim(), address: address.trim() });
+      await saveHostel({ name: name.trim(), walk: w, phone: phone.trim(), address: address.trim(), gender });
       toast('Hostel saved');
       navigation.goBack();
     } catch (e) {
@@ -300,6 +311,20 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
         <Field label="Walk from campus (minutes)" value={walk} onChange={(t) => setWalk(digits(t))} placeholder="5" keyboardType="number-pad" />
         <Field label="Phone (optional)" value={phone} onChange={setPhone} placeholder="03xx xxxxxxx" keyboardType="phone-pad" />
         <Field label="Address (optional)" value={address} onChange={setAddress} placeholder="Street, area" multiline />
+        <View style={{ gap: 8 }}>
+          <Txt variant="label">Who can stay here?</Txt>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(
+              [
+                ['boys', 'Boys'],
+                ['girls', 'Girls'],
+                ['mixed', 'Mixed'],
+              ] as const
+            ).map(([g, label]) => (
+              <Chip key={g} label={label} selected={gender === g} onPress={() => setGender(g)} />
+            ))}
+          </View>
+        </View>
         <Button label={saving ? 'Saving…' : 'Save hostel'} disabled={saving || !ready} onPress={save} />
       </ScrollView>
     </Screen>
@@ -314,9 +339,27 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
   const [price, setPrice] = useState(room ? String(room.price_per_bed) : '');
   const [beds, setBeds] = useState(room?.total_beds ?? 2);
   const [facs, setFacs] = useState<string[]>((room?.facilities as string[] | undefined) ?? []);
+  const [photos, setPhotos] = useState<string[]>(room?.photos ?? []);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const toggle = (f: string) => setFacs((v) => (v.includes(f) ? v.filter((x) => x !== f) : [...v, f]));
+
+  const addPhoto = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return toast('Allow photo access to add pictures');
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
+    if (res.canceled || !res.assets[0]) return;
+    setUploading(true);
+    try {
+      const url = await uploadRoomPhoto(hostelId, room?.room_id ?? null, res.assets[0].uri);
+      setPhotos((p) => [...p, url].slice(0, 6));
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const save = async () => {
     const p = parseInt(price, 10);
@@ -325,7 +368,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
     if (!p || p < 500) return toast('Enter the price per bed (at least Rs 500)');
     setSaving(true);
     try {
-      await saveRoom({ hostelId, roomId: room?.room_id ?? null, number: number.trim(), floor: fl, price: p, facilities: facs, beds });
+      await saveRoom({ hostelId, roomId: room?.room_id ?? null, number: number.trim(), floor: fl, price: p, facilities: facs, beds, photos });
       toast(room ? 'Room updated' : 'Room added');
       navigation.goBack();
     } catch (e) {
@@ -388,6 +431,36 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
                 </Pressable>
               );
             })}
+          </View>
+        </View>
+        <View style={{ gap: 8 }}>
+          <Txt variant="label">Photos (up to 6)</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {photos.map((u) => (
+              <View key={u} style={{ width: 96, height: 72, borderRadius: radius.card, overflow: 'hidden' }}>
+                <Image source={{ uri: u }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove photo"
+                  onPress={() => setPhotos((p) => p.filter((x) => x !== u))}
+                  style={{ position: 'absolute', top: 2, right: 2, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Txt variant="label">×</Txt>
+                </Pressable>
+              </View>
+            ))}
+            {photos.length < 6 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add photo"
+                onPress={addPhoto}
+                disabled={uploading}
+                style={{ width: 96, height: 72, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+              >
+                <Icon name="plus" size={18} />
+                <Txt variant="caption" color={colors.secondary}>{uploading ? 'Adding…' : 'Add'}</Txt>
+              </Pressable>
+            )}
           </View>
         </View>
         <Button label={saving ? 'Saving…' : 'Save room'} disabled={saving} onPress={save} />

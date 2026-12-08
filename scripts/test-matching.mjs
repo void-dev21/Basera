@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types scripts/test-matching.mjs
 import assert from 'node:assert/strict';
-import { findOptions } from '../src/lib/matching.ts';
+import { findOptions, lifestyleFit } from '../src/lib/matching.ts';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const two = '2026-11-26T12:00:00Z';
@@ -49,5 +49,18 @@ assert.ok(o.length > 0 && o.every((x) => x.parts.length === 1 && x.parts[0].beds
 
 // 6. Distance filter.
 assert.ok(findOptions(rooms, { ...base, distance: 9 }, now).every((x) => x.walk <= 9));
+
+// 7. Boys / girls filter (rooms without a gender stay visible under "any").
+const girlsOnly = rooms.map((r) => ({ ...r, hostel_gender: 'girls' }));
+assert.equal(findOptions(girlsOnly, { ...base, gender: 'boys' }, now).length, 0);
+assert.ok(findOptions(girlsOnly, { ...base, gender: 'girls' }, now).length > 0);
+assert.ok(findOptions(girlsOnly, { ...base, gender: 'any' }, now).length > 0);
+
+// 8. Roommate lifestyle fit prefers residents with similar habits.
+const early = { ...rooms[0], residents: 4, avg_sleeps: 0.3, social_count: 1, smoking_count: 0 };
+const late = { ...rooms[0], residents: 4, avg_sleeps: 0.9, social_count: 3, smoking_count: 3 };
+const me = { sleeps: 0.3, study: 'Quiet', smoking: 'No' };
+assert.ok(lifestyleFit(early, me) > lifestyleFit(late, me));
+assert.equal(lifestyleFit(early, null), 0.5);
 
 console.log('matching: all tests passed');

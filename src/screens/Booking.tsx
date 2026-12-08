@@ -1,19 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ErrorAlert, Icon, SuccessTick } from '../components/Icon';
 import { Badge, Button, Card, Footer, Header, Screen, Txt } from '../components/ui';
 import { VISIT_DAYS, VISIT_TIMES, timeLeft, visitDate } from '../data';
-import { bookVisit, confirmMoveIn, friendlyError, releaseHold, requestBeds } from '../lib/api';
+import { bookVisit, confirmMoveIn, fetchHoldOwnerPhone, friendlyError, releaseHold, reportListing, requestBeds } from '../lib/api';
 import { RootParams, goHome } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
 import { searchCache } from './Search';
 
 export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootParams, 'RoomDetail'>) {
-  const { profile, groupNames, refresh } = useApp();
+  const { profile, groupNames, refresh, holds, favourites, toggleFavourite, toast } = useApp();
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState('');
   const opt = searchCache.options.find((o) => o.id === route.params.optionId);
+  const rooms = opt
+    ? (opt.parts.map((p) => searchCache.rooms.find((r) => r.room_id === p.roomId)).filter(Boolean) as NonNullable<(typeof searchCache.rooms)[number]>[])
+    : [];
+  const primary = rooms[0];
+  const acceptedHold = primary
+    ? holds.find((h) => h.roomId === primary.room_id && (h.status === 'accepted' || h.status === 'moved_in'))
+    : undefined;
+
+  useEffect(() => {
+    let live = true;
+    if (!acceptedHold) {
+      setPhone(null);
+      return;
+    }
+    fetchHoldOwnerPhone(acceptedHold.id)
+      .then((p) => live && setPhone(p))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [acceptedHold?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!opt) {
     return (
@@ -28,6 +52,8 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
 
   const beds = opt.parts.reduce((s, p) => s + p.beds, 0);
   const group = [profile?.full_name ?? 'Me', ...groupNames].slice(0, beds);
+  const saved = primary ? favourites.includes(primary.hostel_id) : false;
+  const residents = rooms.reduce((s, r) => s + (r.residents ?? 0), 0);
 
   const request = async () => {
     setBusy(true);
@@ -46,19 +72,74 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
     }
   };
 
+  const submitReport = async () => {
+    if (!profile || !primary) return;
+    if (reason.trim().length < 3) return toast('Tell us what is wrong (a few words)');
+    try {
+      await reportListing(profile.id, primary.hostel_id, primary.room_id, reason);
+      setReporting(false);
+      setReason('');
+      toast('Report sent to the Basera team');
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  };
+
   return (
     <Screen>
-      <Header title={opt.where} onBack={navigation.goBack} />
+      <Header
+        title={opt.where}
+        onBack={navigation.goBack}
+        right={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={saved ? 'Remove from saved' : 'Save hostel'}
+            onPress={() => primary && toggleFavourite(primary.hostel_id)}
+            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Icon name="heart" color={saved ? colors.teal : colors.secondary} />
+          </Pressable>
+        }
+      />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         <View style={{ height: 208, borderRadius: radius.card, backgroundColor: colors.divider, overflow: 'hidden' }}>
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="image" size={64} color={colors.secondary} />
-          </View>
+          {primary?.photos?.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {primary.photos.map((u) => (
+                <Image key={u} source={{ uri: u }} style={{ width: 280, height: 168 }} resizeMode="cover" />
+              ))}
+            </ScrollView>
+          ) : (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="image" size={64} color={colors.secondary} />
+            </View>
+          )}
           <View style={{ height: 40, backgroundColor: colors.amber, alignItems: 'center', justifyContent: 'center' }}>
             <Txt variant="heading">{`${beds} BED${beds === 1 ? '' : 'S'} FREE`}</Txt>
           </View>
         </View>
         <Txt variant="action" style={{ textAlign: 'center' }}>{`Rs ${opt.price.toLocaleString('en-US')} per bed | ${opt.walk} min walk`}</Txt>
+        {primary?.rating_count ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
+            <Icon name="star" size={16} color={colors.amber} />
+            <Txt variant="label">{`${Number(primary.rating_avg ?? 0).toFixed(1)} (${primary.rating_count} review${primary.rating_count === 1 ? '' : 's'})`}</Txt>
+          </View>
+        ) : null}
+        {primary?.hostel_address ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(primary.hostel_address ?? '')}`)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center' }}
+          >
+            <Icon name="info" size={16} color={colors.secondary} />
+            <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>{`${primary.hostel_address} · Open in Maps`}</Txt>
+          </Pressable>
+        ) : null}
+        <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>
+          {residents > 0
+            ? `Roommate fit: ${Math.round(opt.fit * 100)}% · ${residents} resident${residents === 1 ? '' : 's'}`
+            : 'No residents yet, so roommates cannot be scored'}
+        </Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {Array.from({ length: beds }).map((_, i) => (
             <View
@@ -85,11 +166,52 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
             </View>
           ))}
         </View>
+        {acceptedHold ? (
+          <Card style={{ gap: 8 }}>
+            <Txt variant="heading">Contact the owner</Txt>
+            {(primary?.hostel_address ?? primary?.hostel_name) ? (
+              <Txt variant="bodySm" color={colors.secondary}>{primary?.hostel_address ?? primary?.hostel_name}</Txt>
+            ) : null}
+            {phone ? (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button label="Call" variant="secondary" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${phone}`)} />
+                <Button label="WhatsApp" variant="secondary" style={{ flex: 1 }} onPress={() => Linking.openURL(`https://wa.me/${phone.replace(/[^\d]/g, '')}`)} />
+              </View>
+            ) : (
+              <Txt variant="bodySm" color={colors.secondary}>The owner has not added a phone number yet.</Txt>
+            )}
+          </Card>
+        ) : null}
+        <Pressable accessibilityRole="button" onPress={() => setReporting(true)} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48 }}>
+          <Icon name="flag" size={18} color={colors.secondary} />
+          <Txt variant="bodySm" color={colors.secondary}>Report this listing</Txt>
+        </Pressable>
       </ScrollView>
       <Footer>
         <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>{`Owner ${opt.confirmed.toLowerCase().replace('confirmed', 'confirmed vacancy')}`}</Txt>
         <Button label={busy ? 'Requesting…' : 'Request beds'} disabled={busy} onPress={request} />
       </Footer>
+      <Modal transparent visible={reporting} animationType="fade" onRequestClose={() => setReporting(false)}>
+        <Pressable onPress={() => setReporting(false)} style={{ flex: 1, backgroundColor: 'rgba(30,42,40,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <Pressable style={{ width: '100%', maxWidth: 342, backgroundColor: colors.white, borderRadius: radius.card, padding: 24, gap: 16 }}>
+            <Txt variant="heading">Report this listing</Txt>
+            <Txt variant="bodySm" color={colors.secondary}>Tell the Basera team what is wrong: wrong price, unsafe, fake listing…</Txt>
+            <TextInput
+              value={reason}
+              onChangeText={setReason}
+              multiline
+              placeholder="What is wrong?"
+              placeholderTextColor={colors.secondary}
+              accessibilityLabel="Report reason"
+              style={{ minHeight: 96, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 12, fontFamily: fonts.regular, fontSize: 16, color: colors.ink, textAlignVertical: 'top' }}
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button label="Cancel" variant="secondary" style={{ flex: 1 }} onPress={() => setReporting(false)} />
+              <Button label="Send report" style={{ flex: 1 }} onPress={submitReport} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -114,10 +236,24 @@ export function RequestSent({ navigation }: NativeStackScreenProps<RootParams, '
 
 export function Booking({ navigation, route }: NativeStackScreenProps<RootParams, 'Booking'>) {
   const { holds, now, requestRelease } = useApp();
+  const [phone, setPhone] = useState<string | null>(null);
   const hold = holds.find((h) => h.id === route.params.holdId);
   useEffect(() => {
     if (!hold) goHome();
   }, [hold]);
+  useEffect(() => {
+    let live = true;
+    if (!hold || hold.status === 'requested') {
+      setPhone(null);
+      return;
+    }
+    fetchHoldOwnerPhone(hold.id)
+      .then((p) => live && setPhone(p))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [hold?.id, hold?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!hold) return null;
   const waiting = hold.status === 'requested';
   return (
@@ -136,6 +272,12 @@ export function Booking({ navigation, route }: NativeStackScreenProps<RootParams
           <Txt variant="action">{`${hold.hostel}, ${hold.room}`}</Txt>
           <Txt variant="action">{`${hold.beds} beds | Rs ${hold.price.toLocaleString('en-US')} each`}</Txt>
           <Txt variant="bodySm">{`Group: ${hold.group.join(', ')}`}</Txt>
+          {!waiting && phone ? (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <Button label="Call owner" variant="secondary" height={44} style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${phone}`)} />
+              <Button label="WhatsApp" variant="secondary" height={44} style={{ flex: 1 }} onPress={() => Linking.openURL(`https://wa.me/${phone.replace(/[^\d]/g, '')}`)} />
+            </View>
+          ) : null}
         </Card>
       </View>
       <Footer>
@@ -232,7 +374,7 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
     if (!hold) return;
     setBusy(true);
     try {
-      await confirmMoveIn(hold.id);
+      await confirmMoveIn(hold.id, done, notes);
       await refresh();
       toast('Move-in confirmed');
       goHome();

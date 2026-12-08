@@ -1,3 +1,5 @@
+import * as FileSystem from 'expo-file-system';
+import { decode } from 'base64-arraybuffer';
 import { Hold, HoldStatus, SearchParams } from '../data';
 import { RoomAvail } from './matching';
 import { supabase } from './supabase';
@@ -11,6 +13,7 @@ export type Profile = {
   sleeps: number;
   study: 'Quiet' | 'Social';
   smoking: 'No' | 'Yes';
+  gender: 'male' | 'female' | null;
   notify_hold_expiry: boolean;
   notify_new_beds: boolean;
   notify_group_invites: boolean;
@@ -45,6 +48,9 @@ export function friendlyError(e: unknown): string {
     invalid_input: 'Please check the details you entered.',
     cannot_remove_beds: 'Those beds are held or occupied right now, so they cannot be removed.',
     room_has_holds: 'This room has active requests or holds. Answer or wait for them first.',
+    invalid_code: 'That group code does not exist. Check the 4 digits and try again.',
+    group_full: 'That group is already full.',
+    'duplicate key value': 'You have already done that.',
   };
   for (const k of Object.keys(map)) if (msg.includes(k)) return map[k];
   if (/rate limit|too many requests|after \d+ seconds/i.test(msg)) return 'Too many codes requested. Wait a few minutes, then try again.';
@@ -125,14 +131,15 @@ type HoldRow = {
   expires_at: string | null;
   visit_label: string | null;
   created_at: string;
-  rooms: { number: string; hostels: { name: string } };
+  rooms: { number: string; hostel_id: string; hostels: { name: string } };
 };
 
-const HOLD_SELECT = 'id, room_id, status, bed_count, group_names, price_per_bed, expires_at, visit_label, created_at, rooms(number, hostels(name))';
+const HOLD_SELECT = 'id, room_id, status, bed_count, group_names, price_per_bed, expires_at, visit_label, created_at, rooms(number, hostel_id, hostels(name))';
 
 const mapHold = (r: HoldRow): Hold => ({
   id: r.id,
   roomId: r.room_id,
+  hostelId: r.rooms?.hostel_id ?? '',
   hostel: r.rooms?.hostels?.name ?? 'Hostel',
   room: `Rm ${r.rooms?.number ?? '?'}`,
   beds: r.bed_count,
@@ -167,9 +174,20 @@ export async function bookVisit(id: string, label: string) {
   if (error) throw new Error(error.message);
 }
 
-export async function confirmMoveIn(id: string) {
-  const { error } = await supabase.rpc('confirm_move_in', { p_hold: id });
+export async function confirmMoveIn(id: string, checks: string[] = [], notes = '') {
+  const { error } = await supabase.rpc('confirm_move_in', {
+    p_hold: id,
+    p_checks: checks,
+    p_notes: notes.trim() || null,
+  });
   if (error) throw new Error(error.message);
+}
+
+// Owner phone is only returned once this student's hold on the room is accepted.
+export async function fetchHoldOwnerPhone(holdId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('hold_owner_phone', { p_hold: holdId });
+  if (error) throw new Error(error.message);
+  return (data as string | null) ?? null;
 }
 
 /* ---------- notifications & alerts ---------- */
@@ -227,6 +245,7 @@ export type Hostel = {
   walk_minutes: number;
   phone: string | null;
   address: string | null;
+  gender: 'boys' | 'girls' | 'mixed';
   verified: boolean;
 };
 
@@ -234,7 +253,7 @@ export type Hostel = {
 export async function fetchMyHostel(email: string): Promise<Hostel | null> {
   const { data, error } = await supabase
     .from('hostels')
-    .select('id, name, walk_minutes, phone, address, verified')
+    .select('id, name, walk_minutes, phone, address, gender, verified')
     .eq('owner_email', email.toLowerCase())
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -247,12 +266,19 @@ export async function fetchOwnerRooms(hostelId: string): Promise<RoomAvail[]> {
   ) as RoomAvail[];
 }
 
-export async function saveHostel(v: { name: string; walk: number; phone: string; address: string }): Promise<string> {
+export async function saveHostel(v: {
+  name: string;
+  walk: number;
+  phone: string;
+  address: string;
+  gender: 'boys' | 'girls' | 'mixed';
+}): Promise<string> {
   const { data, error } = await supabase.rpc('owner_save_hostel', {
     p_name: v.name,
     p_walk: v.walk,
     p_phone: v.phone,
     p_address: v.address,
+    p_gender: v.gender,
   });
   if (error) throw new Error(error.message);
   return data as string;
@@ -266,6 +292,7 @@ export async function saveRoom(v: {
   price: number;
   facilities: string[];
   beds: number;
+  photos: string[];
 }): Promise<string> {
   const { data, error } = await supabase.rpc('owner_save_room', {
     p_hostel: v.hostelId,
@@ -275,9 +302,22 @@ export async function saveRoom(v: {
     p_price: v.price,
     p_facilities: v.facilities,
     p_beds: v.beds,
+    p_photos: v.photos,
   });
   if (error) throw new Error(error.message);
   return data as string;
+}
+
+// Upload a local image picked on the phone to the public room-photos bucket.
+export async function uploadRoomPhoto(hostelId: string, roomId: string | null, uri: string): Promise<string> {
+  const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+  const path = `${hostelId}/${roomId ?? 'new'}/${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from('room-photos').upload(path, decode(base64), {
+    contentType: 'image/jpeg',
+    upsert: false,
+  });
+  if (error) throw new Error(error.message);
+  return supabase.storage.from('room-photos').getPublicUrl(path).data.publicUrl;
 }
 
 export async function removeRoom(roomId: string) {
@@ -288,4 +328,64 @@ export async function removeRoom(roomId: string) {
 export async function ownerSetFree(roomId: string, free: number) {
   const { error } = await supabase.rpc('owner_set_free', { p_room: roomId, p_free: free });
   if (error) throw new Error(error.message);
+}
+
+/* ---------- favourites ---------- */
+export async function fetchFavourites(userId: string): Promise<string[]> {
+  const rows = must(await supabase.from('favourites').select('hostel_id').eq('student_id', userId)) as { hostel_id: string }[];
+  return rows.map((r) => r.hostel_id);
+}
+
+export async function fetchHostelNames(ids: string[]): Promise<{ id: string; name: string }[]> {
+  if (!ids.length) return [];
+  return must(await supabase.from('hostels').select('id, name').in('id', ids)) as { id: string; name: string }[];
+}
+
+export async function setFavourite(userId: string, hostelId: string, on: boolean) {
+  const q = on
+    ? supabase.from('favourites').insert({ student_id: userId, hostel_id: hostelId })
+    : supabase.from('favourites').delete().eq('student_id', userId).eq('hostel_id', hostelId);
+  const { error } = await q;
+  if (error && !/duplicate key/i.test(error.message)) throw new Error(error.message);
+}
+
+/* ---------- reviews & reports ---------- */
+export async function submitReview(studentId: string, hostelId: string, stars: number, comment: string) {
+  const { error } = await supabase.from('reviews').insert({
+    student_id: studentId,
+    hostel_id: hostelId,
+    stars,
+    comment: comment.trim() || null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function reportListing(reporterId: string, hostelId: string, roomId: string | null, reason: string) {
+  const { error } = await supabase.from('reports').insert({
+    reporter_id: reporterId,
+    hostel_id: hostelId,
+    room_id: roomId,
+    reason: reason.trim(),
+  });
+  if (error) throw new Error(error.message);
+}
+
+/* ---------- groups (join by code) ---------- */
+export type GroupMember = { student_id: string; name: string; is_you: boolean };
+
+export async function createGroup(size: number): Promise<{ id: string; code: string }> {
+  const rows = must(await supabase.rpc('create_group', { p_size: size })) as { id: string; code: string }[];
+  const row = rows[0];
+  if (!row) throw new Error('Could not create the group');
+  return row;
+}
+
+export async function joinGroup(code: string): Promise<string> {
+  const { data, error } = await supabase.rpc('join_group', { p_code: code.trim() });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+export async function fetchGroupMembers(groupId: string): Promise<GroupMember[]> {
+  return must(await supabase.rpc('group_members_of', { p_group: groupId })) as GroupMember[];
 }

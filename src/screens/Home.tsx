@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, IconButton, Screen, Txt } from '../components/ui';
 import { timeLeft } from '../data';
+import { fetchHostelNames } from '../lib/api';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, radius } from '../theme';
@@ -38,12 +39,28 @@ export function useRefreshing() {
 }
 
 export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>) {
-  const { holds, notifications, now, profile, setSearch, setGroupNames } = useApp();
+  const { holds, notifications, now, profile, setSearch, setGroupNames, setGroup, favourites } = useApp();
   const live = holds.filter((h) => (h.status === 'requested' || h.status === 'accepted') && (h.expiresAt ?? Infinity) > now);
   const first = profile?.full_name?.split(' ')[0] ?? '';
+  const [saved, setSaved] = React.useState<{ id: string; name: string }[]>([]);
+
+  React.useEffect(() => {
+    let liveReq = true;
+    if (!favourites.length) {
+      setSaved([]);
+      return;
+    }
+    fetchHostelNames(favourites)
+      .then((r) => liveReq && setSaved(r))
+      .catch(() => undefined);
+    return () => {
+      liveReq = false;
+    };
+  }, [favourites]);
 
   const startSearch = (mode: 'group' | 'solo') => {
     setGroupNames([]);
+    setGroup(null);
     setSearch({ mode, groupSize: mode === 'solo' ? 1 : 4 });
     navigation.navigate('SearchForm');
   };
@@ -94,6 +111,20 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
                   onPress={() => navigation.navigate(h.visit ? 'MoveIn' : 'VisitSlot', { holdId: h.id })}
                 />
               )}
+            </Card>
+          ))
+        )}
+
+        <Txt variant="heading">Saved hostels</Txt>
+        {saved.length === 0 ? (
+          <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, paddingVertical: 16 }}>
+            <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>Tap the heart on a result to save it</Txt>
+          </View>
+        ) : (
+          saved.map((s) => (
+            <Card key={s.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Icon name="heart" size={18} color={colors.teal} />
+              <Txt variant="action" style={{ flex: 1 }}>{s.name}</Txt>
             </Card>
           ))
         )}

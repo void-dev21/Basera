@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
 import { EmptyArt, Icon } from '../components/Icon';
 import { Badge, Button, Card, Chip, Footer, Header, Screen, Skeleton, Slider, Txt } from '../components/ui';
 import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, formatRs } from '../data';
-import { createAlert, fetchRooms, friendlyError } from '../lib/api';
+import { GroupMember, createAlert, createGroup, fetchGroupMembers, fetchRooms, friendlyError, joinGroup } from '../lib/api';
 import { Option, RoomAvail, findOptions } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
@@ -76,6 +76,21 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
         </View>
 
         <View style={{ gap: 8 }}>
+          <Txt variant="action">Hostel type</Txt>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(
+              [
+                ['any', 'Any'],
+                ['boys', 'Boys'],
+                ['girls', 'Girls'],
+              ] as const
+            ).map(([g, label]) => (
+              <Chip key={g} label={label} selected={search.gender === g} onPress={() => setSearch({ gender: g })} />
+            ))}
+          </View>
+        </View>
+
+        <View style={{ gap: 8 }}>
           <Txt variant="action">How much does each matter?</Txt>
           {(
             [
@@ -101,10 +116,53 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
 }
 
 export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams, 'InviteFriends'>) {
-  const { groupNames, setGroupNames, search, profile, toast } = useApp();
+  const { groupNames, setGroupNames, search, profile, toast, group, setGroup } = useApp();
   const [draft, setDraft] = useState('');
+  const [members, setMembers] = useState<GroupMember[]>([]);
+  const [joinCode, setJoinCode] = useState('');
+  const [joining, setJoining] = useState(false);
   const others = search.groupSize - 1;
-  const code = useRef(String(1000 + Math.floor(Math.random() * 9000))).current;
+
+  // Save the group in the database so friends can join with the 4-digit code.
+  useEffect(() => {
+    let live = true;
+    if (!group) {
+      createGroup(search.groupSize)
+        .then((g) => live && setGroup(g))
+        .catch((e) => live && toast(friendlyError(e)));
+    }
+    return () => {
+      live = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Poll while this screen is open: friends who joined appear and join the booking group.
+  useEffect(() => {
+    if (!group) return;
+    let live = true;
+    const load = async () => {
+      try {
+        const m = await fetchGroupMembers(group.id);
+        if (!live) return;
+        setMembers(m);
+        setGroupNames((prev) => {
+          const merged = [...prev];
+          for (const x of m) {
+            if (!x.is_you && !merged.includes(x.name) && merged.length < others) merged.push(x.name);
+          }
+          return merged.length === prev.length ? prev : merged;
+        });
+      } catch {
+        // Polling errors are harmless; the next tick retries.
+      }
+    };
+    load();
+    const t = setInterval(load, 6000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [group?.id, others]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = () => {
     const n = draft.trim();
@@ -117,6 +175,25 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
     setDraft('');
   };
 
+  const join = async () => {
+    const code = joinCode.trim();
+    if (!/^\d{4}$/.test(code)) return toast('Enter the 4-digit group code');
+    setJoining(true);
+    try {
+      const id = await joinGroup(code);
+      setGroup({ id, code });
+      setJoinCode('');
+      toast('Joined the group');
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const joined = members.filter((m) => !m.is_you);
+  const typed = groupNames.filter((n) => !joined.some((m) => m.name === n));
+
   return (
     <Screen>
       <Header title="Invite your group" onBack={navigation.goBack} />
@@ -128,7 +205,16 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
           </View>
           <Txt variant="action" style={{ flex: 1 }}>{`${profile?.full_name ?? 'You'} (you)`}</Txt>
         </View>
-        {groupNames.map((n) => (
+        {joined.map((m) => (
+          <View key={m.student_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 16, height: 48 }}>
+            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="user" />
+            </View>
+            <Txt variant="action" style={{ flex: 1 }}>{m.name}</Txt>
+            <Badge label="Joined" />
+          </View>
+        ))}
+        {typed.map((n) => (
           <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 16, height: 48 }}>
             <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="user" />
@@ -137,7 +223,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
             <Button label="Remove" variant="secondary" height={48} width={88} onPress={() => setGroupNames(groupNames.filter((x) => x !== n))} />
           </View>
         ))}
-        {groupNames.length < others && (
+        {joined.length + typed.length < others && (
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
             <TextInput
               value={draft}
@@ -152,22 +238,40 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
             <Button label="Add" variant="secondary" height={48} width={88} onPress={add} />
           </View>
         )}
-        <View style={{ gap: 16, marginTop: 8 }}>
-          <Txt variant="bodySm">Or share a message with your group</Txt>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          <Txt variant="bodySm">Share this code so friends can join in the app</Txt>
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
             <View style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, justifyContent: 'center', paddingHorizontal: 16 }}>
-              <Txt variant="bodySm">{`Basera group ${code}`}</Txt>
+              <Txt variant="bodySm">{group ? `Basera group ${group.code}` : 'Creating your code…'}</Txt>
             </View>
             <Button
               label="Copy"
               variant="secondary"
               height={48}
               width={88}
+              disabled={!group}
               onPress={async () => {
-                await Clipboard.setStringAsync(`Join my Basera group ${code}: we are looking for ${search.groupSize} beds together.`);
+                if (!group) return;
+                await Clipboard.setStringAsync(`Join my Basera group ${group.code}: we are looking for ${search.groupSize} beds together.`);
                 toast('Copied');
               }}
             />
+          </View>
+        </View>
+        <View style={{ gap: 8 }}>
+          <Txt variant="bodySm">Have a group code?</Txt>
+          <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+            <TextInput
+              value={joinCode}
+              onChangeText={(t) => setJoinCode(t.replace(/\D/g, '').slice(0, 4))}
+              placeholder="1234"
+              placeholderTextColor={colors.secondary}
+              keyboardType="number-pad"
+              maxLength={4}
+              accessibilityLabel="Group code"
+              style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+            />
+            <Button label={joining ? 'Joining…' : 'Join'} variant="secondary" height={48} width={88} disabled={joining} onPress={join} />
           </View>
         </View>
       </ScrollView>
@@ -180,7 +284,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
 }
 
 export function Loading({ navigation }: NativeStackScreenProps<RootParams, 'Loading'>) {
-  const { search } = useApp();
+  const { search, profile } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const who = search.mode === 'solo' ? 'you' : `${search.groupSize} people`;
@@ -193,7 +297,7 @@ export function Loading({ navigation }: NativeStackScreenProps<RootParams, 'Load
         const [rooms] = await Promise.all([fetchRooms(), new Promise((r) => setTimeout(r, 600))]);
         if (!live) return;
         searchCache.rooms = rooms;
-        searchCache.options = findOptions(rooms, search);
+        searchCache.options = findOptions(rooms, search, Date.now(), profile);
         navigation.replace(searchCache.options.length ? 'Options' : 'Empty');
       } catch (e) {
         if (live) setError(friendlyError(e));
@@ -227,9 +331,13 @@ export function Loading({ navigation }: NativeStackScreenProps<RootParams, 'Load
 }
 
 export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Options'>) {
-  const { search } = useApp();
+  const { search, favourites, toggleFavourite } = useApp();
   const opts = searchCache.options;
   const who = search.mode === 'solo' ? 'you' : `${search.groupSize} people`;
+  const [selected, setSelected] = useState<string[]>([]);
+  const toggleCompare = (id: string) =>
+    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 2 ? s : [...s, id]));
+
   return (
     <Screen>
       <Header
@@ -242,27 +350,107 @@ export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Opti
         }
       />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
-        {opts.map((o) => (
-          <Card
-            key={o.id}
-            borderColor={o.best ? colors.teal : colors.divider}
-            onPress={() => navigation.navigate('RoomDetail', { optionId: o.id })}
-            style={{ gap: 4, minHeight: o.best ? 192 : 168 }}
-          >
-            {o.best && <Badge label="Best match" />}
-            <Txt variant="action">{o.title}</Txt>
-            <Txt variant="bodySm" color={colors.secondary}>{o.where}</Txt>
-            <Txt variant="label">{`Rs ${o.price.toLocaleString('en-US')}/person · ${o.walk} min walk`}</Txt>
-            <Txt variant="caption" color={colors.secondary}>{`${o.freeBeds} · ${o.confirmed}`}</Txt>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-              <Txt variant="captionMedium" color={colors.teal} style={{ flexShrink: 1 }}>{o.footer}</Txt>
-              <Txt variant="label" color={colors.teal}>Open ›</Txt>
+        {opts.map((o) => {
+          const saved = favourites.includes(o.parts[0].hostelId);
+          const picked = selected.includes(o.id);
+          return (
+            <Card
+              key={o.id}
+              borderColor={o.best ? colors.teal : colors.divider}
+              onPress={() => navigation.navigate('RoomDetail', { optionId: o.id })}
+              style={{ gap: 4, minHeight: o.best ? 192 : 168 }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ flex: 1 }}>{o.best ? <Badge label="Best match" /> : null}</View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={saved ? 'Remove from saved' : 'Save hostel'}
+                  onPress={() => toggleFavourite(o.parts[0].hostelId)}
+                  style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Icon name="heart" color={saved ? colors.teal : colors.secondary} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: picked }}
+                  accessibilityLabel="Select to compare"
+                  onPress={() => toggleCompare(o.id)}
+                  style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.teal, backgroundColor: picked ? colors.teal : colors.white, alignItems: 'center', justifyContent: 'center' }}>
+                    {picked && <Icon name="check" size={14} color={colors.white} />}
+                  </View>
+                </Pressable>
+              </View>
+              <Txt variant="action">{o.title}</Txt>
+              <Txt variant="bodySm" color={colors.secondary}>{o.where}</Txt>
+              <Txt variant="label">{`Rs ${o.price.toLocaleString('en-US')}/person · ${o.walk} min walk`}</Txt>
+              <Txt variant="caption" color={colors.secondary}>{`${o.freeBeds} · ${o.confirmed}`}</Txt>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                <Txt variant="captionMedium" color={colors.teal} style={{ flexShrink: 1 }}>{o.footer}</Txt>
+                <Txt variant="label" color={colors.teal}>Open ›</Txt>
+              </View>
+            </Card>
+          );
+        })}
+      </ScrollView>
+      <Footer>
+        {selected.length === 2 && <Button label="Compare 2 options" onPress={() => navigation.navigate('Compare', { ids: selected })} />}
+        <Button label="No match? See what to relax" variant="text" onPress={() => navigation.navigate('Empty')} />
+      </Footer>
+    </Screen>
+  );
+}
+
+export function Compare({ navigation, route }: NativeStackScreenProps<RootParams, 'Compare'>) {
+  const opts = route.params.ids
+    .map((id) => searchCache.options.find((o) => o.id === id))
+    .filter(Boolean) as Option[];
+
+  if (opts.length < 2) {
+    return (
+      <Screen>
+        <Header title="Compare" onBack={navigation.goBack} />
+        <View style={{ padding: PAD }}>
+          <Txt variant="body">These results are out of date. Go back and search again.</Txt>
+        </View>
+      </Screen>
+    );
+  }
+
+  const rows: [string, (o: Option) => string][] = [
+    ['Where', (o) => o.where],
+    ['Price / person', (o) => `Rs ${o.price.toLocaleString('en-US')}`],
+    ['Walk', (o) => `${o.walk} min`],
+    ['Free beds', (o) => o.freeBeds],
+    ['Confirmed', (o) => o.confirmed],
+    ['Roommate fit', (o) => `${Math.round(o.fit * 100)}%`],
+    ['Facilities', (o) => o.facilities.join(', ') || '—'],
+  ];
+
+  return (
+    <Screen>
+      <Header title="Compare options" onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ width: 96 }} />
+          {opts.map((o) => (
+            <View key={o.id} style={{ flex: 1 }}>
+              <Txt variant="action">{o.title}</Txt>
             </View>
-          </Card>
+          ))}
+        </View>
+        {rows.map(([label, get]) => (
+          <View key={label} style={{ flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 8 }}>
+            <Txt variant="label" color={colors.secondary} style={{ width: 96 }}>{label}</Txt>
+            {opts.map((o) => (
+              <Txt key={o.id} variant="bodySm" style={{ flex: 1 }}>{get(o)}</Txt>
+            ))}
+          </View>
         ))}
       </ScrollView>
       <Footer>
-        <Button label="No match? See what to relax" variant="text" onPress={() => navigation.navigate('Empty')} />
+        <Button label="Back to options" variant="secondary" onPress={() => navigation.goBack()} />
       </Footer>
     </Screen>
   );
@@ -271,7 +459,7 @@ export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Opti
 export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'>) {
   const { search, setSearch, profile, toast } = useApp();
   const raised = { ...search, budget: search.budget + 1500 };
-  const fits = findOptions(searchCache.rooms, raised).length;
+  const fits = findOptions(searchCache.rooms, raised, Date.now(), profile).length;
   const closest = [...searchCache.rooms]
     .filter((r) => r.free_beds > 0)
     .sort((a, b) => Math.abs(a.price_per_bed - search.budget) - Math.abs(b.price_per_bed - search.budget))[0];

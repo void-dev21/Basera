@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Footer, Header, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
+import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
 import { expiredAgo, timeLeft } from '../data';
-import { signOut } from '../lib/api';
+import { friendlyError, signOut, submitReview } from '../lib/api';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, radius } from '../theme';
+import { PAD, colors, fonts, radius } from '../theme';
 import { navigateTab, useRefreshing } from './Home';
 
 const PAST_LABEL: Record<string, string> = {
@@ -59,6 +59,9 @@ export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'
             <Txt variant="bodySm" color={colors.secondary}>
               {h.status === 'expired' && h.expiresAt ? expiredAgo(h.expiresAt, now) : new Date(h.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
             </Txt>
+            {h.status === 'moved_in' && (
+              <Button label="Leave a review" height={44} onPress={() => navigation.navigate('Review', { holdId: h.id })} />
+            )}
           </View>
         ))}
         {holds.length === 0 && <Txt variant="body" color={colors.secondary}>No holds yet</Txt>}
@@ -124,6 +127,14 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
           <Txt variant="label" style={{ flex: 1 }}>Smoking</Txt>
           <Segmented options={['No', 'Yes']} value={profile?.smoking ?? 'No'} onChange={(v) => save({ smoking: v as 'No' | 'Yes' })} />
         </View>
+        <View style={{ gap: 8 }}>
+          <Txt variant="label">Gender (used for roommate matching)</Txt>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {(['male', 'female'] as const).map((g) => (
+              <Chip key={g} label={g === 'male' ? 'Male' : 'Female'} selected={profile?.gender === g} onPress={() => save({ gender: g })} />
+            ))}
+          </View>
+        </View>
         <View>
           {row('Past groups', () => navigation.navigate('Holds'))}
           {row('Settings', () => navigation.navigate('Settings'))}
@@ -180,6 +191,65 @@ export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Set
         <Button label="Log out" variant="secondary" onPress={() => signOut()} />
       </Footer>
       {isOwner && <BottomNav active="Settings" items={ownerTabs} onNavigate={(k) => navigateTab(navigation as never, k)} />}
+    </Screen>
+  );
+}
+
+export function Review({ navigation, route }: NativeStackScreenProps<RootParams, 'Review'>) {
+  const { holds, profile, toast } = useApp();
+  const hold = holds.find((h) => h.id === route.params.holdId);
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (!hold || !profile || stars < 1) return;
+    setBusy(true);
+    try {
+      await submitReview(profile.id, hold.hostelId, stars, comment);
+      toast('Thanks for your review');
+      navigation.goBack();
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <Header title="Rate this hostel" onBack={navigation.goBack} />
+      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <Txt variant="body">{hold ? `${hold.hostel}, ${hold.room}` : 'Your stay'}</Txt>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Pressable
+              key={n}
+              accessibilityRole="button"
+              accessibilityLabel={`${n} star${n === 1 ? '' : 's'}`}
+              accessibilityState={{ selected: n <= stars }}
+              onPress={() => setStars(n)}
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Icon name="star" size={32} color={n <= stars ? colors.amber : colors.divider} />
+            </Pressable>
+          ))}
+        </View>
+        <View style={{ minHeight: 120, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 16 }}>
+          <TextInput
+            value={comment}
+            onChangeText={setComment}
+            multiline
+            placeholder="What should other students know?"
+            placeholderTextColor={colors.secondary}
+            accessibilityLabel="Review comment"
+            style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 88, textAlignVertical: 'top' }}
+          />
+        </View>
+      </ScrollView>
+      <Footer>
+        <Button label={busy ? 'Sending…' : 'Submit review'} disabled={busy || stars < 1 || !hold} onPress={submit} />
+      </Footer>
     </Screen>
   );
 }

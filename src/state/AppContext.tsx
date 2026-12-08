@@ -23,7 +23,11 @@ type Ctx = {
   search: SearchParams;
   setSearch: (p: Partial<SearchParams>) => void;
   groupNames: string[];
-  setGroupNames: (n: string[]) => void;
+  setGroupNames: React.Dispatch<React.SetStateAction<string[]>>;
+  group: { id: string; code: string } | null;
+  setGroup: (g: { id: string; code: string } | null) => void;
+  favourites: string[];
+  toggleFavourite: (hostelId: string) => Promise<void>;
   holds: Hold[];
   notifications: Notif[];
   refresh: () => Promise<void>;
@@ -44,6 +48,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState('');
   const [search, setSearchState] = useState<SearchParams>(defaultSearch);
   const [groupNames, setGroupNames] = useState<string[]>([]);
+  const [group, setGroup] = useState<{ id: string; code: string } | null>(null);
+  const [favourites, setFavourites] = useState<string[]>([]);
   const [holds, setHolds] = useState<Hold[]>([]);
   const [notifications, setNotifications] = useState<Notif[]>([]);
   const [releasing, setReleasing] = useState<string | null>(null);
@@ -64,6 +70,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
         setHolds([]);
         setNotifications([]);
+        setFavourites([]);
+        setGroup(null);
         setReady(true);
       }
     });
@@ -82,9 +90,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setProfile(p);
       setLoadError(null);
       if (p.role === 'student') {
-        const [h, n] = await Promise.all([api.fetchMyHolds(uid), api.fetchNotifications(uid)]);
+        const [h, n, f] = await Promise.all([api.fetchMyHolds(uid), api.fetchNotifications(uid), api.fetchFavourites(uid)]);
         setHolds(h);
         setNotifications(n);
+        setFavourites(f);
       } else {
         setNotifications(await api.fetchNotifications(uid));
       }
@@ -126,6 +135,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [uid],
   );
 
+  const toggleFavourite: Ctx['toggleFavourite'] = useCallback(
+    async (hostelId) => {
+      if (!uid) return;
+      const on = !favourites.includes(hostelId);
+      setFavourites((v) => (on ? [...v, hostelId] : v.filter((x) => x !== hostelId)));
+      try {
+        await api.setFavourite(uid, hostelId, on);
+      } catch (e) {
+        setFavourites((v) => (on ? v.filter((x) => x !== hostelId) : [...v, hostelId]));
+        setMessage(api.friendlyError(e));
+      }
+    },
+    [uid, favourites],
+  );
+
   const confirmRelease = async () => {
     const id = releasing;
     setReleasing(null);
@@ -141,8 +165,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value = useMemo(
-    () => ({ ready, session, profile, loadError, email, setEmail, search, setSearch, groupNames, setGroupNames, holds, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
-    [ready, session, profile, loadError, email, search, setSearch, groupNames, holds, notifications, refresh, saveProfile, toast, now],
+    () => ({ ready, session, profile, loadError, email, setEmail, search, setSearch, groupNames, setGroupNames, group, setGroup, favourites, toggleFavourite, holds, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
+    [ready, session, profile, loadError, email, search, setSearch, groupNames, group, favourites, toggleFavourite, holds, notifications, refresh, saveProfile, toast, now],
   );
 
   return (

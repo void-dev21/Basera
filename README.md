@@ -8,7 +8,8 @@ and get a 48-hour hold once the hostel owner accepts. Owners use the same app in
 ## 1. Set up Supabase (about 15 minutes)
 
 1. Create a free project at supabase.com.
-2. **SQL editor** → paste and run `supabase/migrations/001_schema.sql`.
+2. **SQL editor** → paste and run `supabase/migrations/001_schema.sql`, then
+   `002_owner_system.sql`, then `003_features.sql` (in that order).
 3. Edit the owner emails in `supabase/seed.sql` (use real emails the owners can receive a code on), then run it.
    This creates sample hostels, rooms and beds. Replace them with real data later (Table editor).
 4. **Authentication → Emails → Magic link** template: make sure the body contains the code, e.g.
@@ -59,12 +60,32 @@ In-app alerts and live updates work without this. For phone push notifications:
 - **Matching** (`src/lib/matching.ts`): single room for the whole group first, then two rooms on the same
   floor / same hostel / nearby hostels, ranked by your price, distance and facilities sliders.
 
-## Known gaps (v1)
+## Added in the feature pack (`003_features.sql`)
 
-- Group members are names only; friends do not get their own accounts or invites yet.
-- Hostels, rooms and prices are added by an admin in the Supabase dashboard. Owners can only update free-bed counts.
-- Photos, payments, ratings, Past groups, Language/Units/About are not built.
-- Two screens are not in the Figma file: Welcome (asks for your name) and Request sent; owner mode is also new.
+- **Boys / girls / mixed** setting on hostels, a hostel-type filter in search, and a gender
+  field on the student profile used for roommate matching.
+- **Photos**: owners upload up to 6 room photos from their phone. `003` creates the public
+  `room-photos` Storage bucket and its access rules automatically.
+- **Reviews**: students who moved in can rate a hostel 1–5 with a comment; ratings show on the
+  room page and in the owner's room list.
+- **Report a listing** from the room page; reports go to the Basera team.
+- **Saved hostels**: tap the heart on a result (also shown on Home).
+- **Compare two options** side by side from the results screen.
+- **Real group codes**: the 4-digit code is saved; friends enter it under “Have a group code?”
+  and join the same group.
+- **Roommate matching**: rooms are scored against the sleep/study/smoking answers of students
+  already living there.
+- **Address** on the room page with an “Open in Maps” link; the owner's **phone** (call or
+  WhatsApp) appears once a request is accepted.
+- Move-in checklist and notes are now stored with the hold.
+- Fixed: a removed room number can be added again, and changing key hostel details sends an
+  approved hostel back for review.
+
+## Known gaps
+
+- In-app payments are not built (no payment gateway).
+- Full hostel management (fees, staff, payroll) is not built.
+- Language/Units/About in Settings are still placeholders.
 - Icons are drawn stand-ins for the Figma glyphs (see `src/components/Icon.tsx`).
 
 ## Layout
@@ -111,7 +132,7 @@ You should see `profiles_update_own` (UPDATE) and `full_name` among the columns.
 
 Owners use the same app. On the first screen tap **I own a hostel**, enter any email, and sign in with the emailed code.
 
-1. Run `supabase/migrations/002_owner_system.sql` in the Supabase SQL editor (once, after 001).
+1. Run `supabase/migrations/002_owner_system.sql` and `003_features.sql` in the Supabase SQL editor (once, after 001).
 2. The owner taps **Set up hostel** (name, walk minutes), then **Add a room** (number, floor, price, beds, facilities).
 3. New hostels are hidden from students until you approve them:
    `update public.hostels set verified = true where name = 'Their Hostel Name';`

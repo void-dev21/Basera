@@ -10,6 +10,7 @@ export type RootParams = {
   InviteFriends: undefined;
   Loading: undefined;
   Options: undefined;
+  Compare: { ids: string[] };
   RoomDetail: { optionId: string };
   RequestSent: undefined;
   Booking: { holdId: string };
@@ -18,6 +19,7 @@ export type RootParams = {
   RequestFailed: { message: string };
   Empty: undefined;
   Holds: undefined;
+  Review: { holdId: string };
   Profile: undefined;
   Settings: undefined;
   OwnerRequests: undefined;

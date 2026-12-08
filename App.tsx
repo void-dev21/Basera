@@ -17,9 +17,9 @@ import { isConfigured } from './src/lib/supabase';
 import { signOut } from './src/lib/api';
 import { FullScreenMessage, Onboarding, VerifyEmail, Welcome } from './src/screens/Auth';
 import { Home } from './src/screens/Home';
-import { Empty, InviteFriends, Loading, Options, SearchForm } from './src/screens/Search';
+import { Compare, Empty, InviteFriends, Loading, Options, SearchForm } from './src/screens/Search';
 import { Booking, MoveIn, RequestFailed, RequestSent, RoomDetail, VisitSlot } from './src/screens/Booking';
-import { Holds, Profile, Settings } from './src/screens/Account';
+import { Holds, Profile, Review, Settings } from './src/screens/Account';
 import { OwnerHostel, OwnerRequests, OwnerRoomEdit, OwnerRooms } from './src/screens/Owner';
 import { colors } from './src/theme';
 
@@ -101,6 +101,7 @@ function Root() {
             <Stack.Screen name="InviteFriends" component={InviteFriends} />
             <Stack.Screen name="Loading" component={Loading} options={{ animation: 'fade' }} />
             <Stack.Screen name="Options" component={Options} options={{ animation: 'fade' }} />
+            <Stack.Screen name="Compare" component={Compare} />
             <Stack.Screen name="RoomDetail" component={RoomDetail} />
             <Stack.Screen name="RequestSent" component={RequestSent} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Booking" component={Booking} />
@@ -109,6 +110,7 @@ function Root() {
             <Stack.Screen name="MoveIn" component={MoveIn} />
             <Stack.Screen name="Empty" component={Empty} />
             <Stack.Screen name="Holds" component={Holds} options={{ animation: 'fade' }} />
+            <Stack.Screen name="Review" component={Review} />
             <Stack.Screen name="Profile" component={Profile} options={{ animation: 'fade' }} />
             <Stack.Screen name="Settings" component={Settings} />
             <Stack.Screen name="Welcome" component={Welcome} />

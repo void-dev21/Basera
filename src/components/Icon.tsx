@@ -8,7 +8,8 @@ import { colors } from '../theme';
 
 export type IconName =
   | 'home' | 'search' | 'bookmark' | 'user' | 'users' | 'chevron' | 'back'
-  | 'filter' | 'plus' | 'minus' | 'check' | 'image' | 'info';
+  | 'filter' | 'plus' | 'minus' | 'check' | 'image' | 'info'
+  | 'heart' | 'star' | 'flag' | 'phone';
 
 export function Icon({ name, size = 24, color = colors.teal }: { name: IconName; size?: number; color?: string }) {
   const p = { stroke: color, strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
@@ -52,6 +53,18 @@ export function Icon({ name, size = 24, color = colors.teal }: { name: IconName;
       break;
     case 'info':
       body = (<><Circle cx={12} cy={12} r={9} {...p} /><Path d="M12 11v6" {...p} /><Circle cx={12} cy={7.6} r={0.6} fill={color} stroke={color} strokeWidth={1} /></>);
+      break;
+    case 'heart':
+      body = <Path d="M12 20.2l-1.3-1.2C6 14.7 3.5 12.4 3.5 9.4 3.5 7 5.4 5 7.8 5c1.4 0 2.7.7 3.5 1.8l.7.9.7-.9A4.4 4.4 0 0 1 16.2 5c2.4 0 4.3 2 4.3 4.4 0 3-2.5 5.3-7.2 9.6z" {...p} />;
+      break;
+    case 'star':
+      body = <Path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" {...p} />;
+      break;
+    case 'flag':
+      body = (<><Path d="M5 21V4" {...p} /><Path d="M5 4h11l-1.8 4.5L16 13H5" {...p} /></>);
+      break;
+    case 'phone':
+      body = <Path d="M7 3.5h2l1.5 4-2 1.5a11 11 0 0 0 5 5l1.5-2 4 1.5v2A2.5 2.5 0 0 1 16 19C9.9 18.3 5.7 14.1 5 8a2.5 2.5 0 0 1 2-4.5z" {...p} />;
       break;
   }
   return (
