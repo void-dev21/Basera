@@ -34,13 +34,27 @@ npx expo start --clear
 Sign in with a `24p-XXXX@nu.edu.pk` email to be a student, or an email you listed in `owner_allowlist`
 to be an owner. Any other email is rejected by the database.
 
-## 3. Build the APK on GitHub
+## 3. Demo data for testing (optional)
+
+Run `supabase/seed_demo.sql` in the SQL editor (after the three migrations) to get 7 hostels,
+16 rooms, holds in every state, reviews with ratings, favourites, reports, notifications and a
+group with join code **4821**.
+
+Every demo account uses the password **`BaseraDemo123!`**:
+
+- Students: `seed.student1@nu.edu.pk` to `seed.student8@nu.edu.pk` (`student1` has the most data).
+- Owners: `seed.owner1@basera.test` to `seed.owner7@basera.test`.
+
+The file is safe to re-run; it only replaces its own `seed.` data. To remove it later, run
+`supabase/seed_demo_cleanup.sql`. Never run these files on a real/production database.
+
+## 4. Build the APK on GitHub
 
 Add two repository secrets (Settings → Secrets and variables → Actions):
 `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Push to `main`; download **basera-apk**
 from the finished run. The build fails early with a clear message if the secrets are missing.
 
-## 4. Push notifications (optional, needs extra setup)
+## 5. Push notifications (optional, needs extra setup)
 
 In-app alerts and live updates work without this. For phone push notifications:
 
