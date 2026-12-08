@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, Switch, TextInput, View } from 'react-nat
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
-import { expiredAgo, timeLeft } from '../data';
+import { expiredAgo, sleepLabel, timeLeft } from '../data';
 import { friendlyError, signOut, submitReview } from '../lib/api';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
@@ -18,7 +18,7 @@ const PAST_LABEL: Record<string, string> = {
 };
 
 export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'>) {
-  const { holds, now, requestRelease } = useApp();
+  const { holds, now, requestRelease, reviewedHostels } = useApp();
   const live = holds.filter((h) => (h.status === 'requested' || h.status === 'accepted') && (h.expiresAt ?? Infinity) > now);
   const past = holds.filter((h) => !live.includes(h));
   return (
@@ -59,12 +59,21 @@ export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'
             <Txt variant="bodySm" color={colors.secondary}>
               {h.status === 'expired' && h.expiresAt ? expiredAgo(h.expiresAt, now) : new Date(h.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
             </Txt>
-            {h.status === 'moved_in' && (
-              <Button label="Leave a review" height={44} onPress={() => navigation.navigate('Review', { holdId: h.id })} />
-            )}
+            {h.status === 'moved_in' &&
+              (reviewedHostels.includes(h.hostelId) ? (
+                <Txt variant="caption" color={colors.secondary}>Review submitted</Txt>
+              ) : (
+                <Button label="Leave a review" height={44} onPress={() => navigation.navigate('Review', { holdId: h.id })} />
+              ))}
           </View>
         ))}
-        {holds.length === 0 && <Txt variant="body" color={colors.secondary}>No holds yet</Txt>}
+        {holds.length === 0 && (
+          <Card style={{ gap: 8 }}>
+            <Txt variant="action">No holds yet</Txt>
+            <Txt variant="bodySm" color={colors.secondary}>Request beds from a hostel and they show here until you move in.</Txt>
+            <Button label="Search for a bed" onPress={() => navigation.navigate('SearchForm')} />
+          </Card>
+        )}
       </ScrollView>
       <BottomNav active="Holds" onNavigate={(k) => navigateTab(navigation as never, k)} />
     </Screen>
@@ -117,7 +126,7 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
             <Txt variant="caption" color={colors.secondary}>early</Txt>
             <Txt variant="caption" color={colors.secondary}>late</Txt>
           </View>
-          <Slider label="Sleep time" value={sleep} onChange={onSleep} />
+          <Slider label="Sleep time" value={sleep} valueText={`Sleeps ${sleepLabel(sleep)}`} onChange={onSleep} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
           <Txt variant="label" style={{ flex: 1 }}>Study</Txt>
@@ -136,7 +145,7 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
           </View>
         </View>
         <View>
-          {row('Past groups', () => navigation.navigate('Holds'))}
+          {row('Hold history', () => navigation.navigate('Holds'))}
           {row('Settings', () => navigation.navigate('Settings'))}
         </View>
       </ScrollView>
@@ -146,7 +155,7 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
 }
 
 export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Settings'>) {
-  const { profile, saveProfile, toast } = useApp();
+  const { profile, saveProfile, toast, ownerPending } = useApp();
   const isOwner = profile?.role === 'owner';
 
   const toggleRow = (label: string, key: 'notify_hold_expiry' | 'notify_new_beds' | 'notify_group_invites') => (
@@ -190,13 +199,13 @@ export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Set
       <Footer>
         <Button label="Log out" variant="secondary" onPress={() => signOut()} />
       </Footer>
-      {isOwner && <BottomNav active="Settings" items={ownerTabs} onNavigate={(k) => navigateTab(navigation as never, k)} />}
+      {isOwner && <BottomNav active="Settings" items={ownerTabs} badges={{ OwnerRequests: ownerPending }} onNavigate={(k) => navigateTab(navigation as never, k)} />}
     </Screen>
   );
 }
 
 export function Review({ navigation, route }: NativeStackScreenProps<RootParams, 'Review'>) {
-  const { holds, profile, toast } = useApp();
+  const { holds, profile, toast, refresh } = useApp();
   const hold = holds.find((h) => h.id === route.params.holdId);
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
@@ -207,6 +216,7 @@ export function Review({ navigation, route }: NativeStackScreenProps<RootParams,
     setBusy(true);
     try {
       await submitReview(profile.id, hold.hostelId, stars, comment);
+      await refresh();
       toast('Thanks for your review');
       navigation.goBack();
     } catch (e) {

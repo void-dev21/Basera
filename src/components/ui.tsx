@@ -134,8 +134,8 @@ export function Header({
 }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 8, paddingHorizontal: PAD }}>
-      {home && <IconButton icon="home" label="Home" onPress={goHome} />}
-      {onBack && <IconButton icon="back" label="Back" onPress={onBack} />}
+      {/* One navigation affordance per screen: back when there is history, otherwise home. */}
+      {onBack ? <IconButton icon="back" label="Back" onPress={onBack} /> : home ? <IconButton icon="home" label="Home" onPress={goHome} /> : null}
       <View style={{ flex: 1 }}>
         {title ? <Txt variant="heading">{title}</Txt> : null}
       </View>
@@ -175,15 +175,18 @@ export const Card = ({
 };
 
 /* ---------- Badge / Chip / Segmented ---------- */
-export function Badge({ label, style }: { label: string; style?: StyleProp<ViewStyle> }) {
+// Amber is reserved for time pressure (hold/expiry). Everything else uses teal or neutral.
+export function Badge({ label, style, tone = 'amber' }: { label: string; style?: StyleProp<ViewStyle>; tone?: 'amber' | 'teal' | 'neutral' }) {
+  const bg = tone === 'teal' ? colors.tint : tone === 'neutral' ? colors.divider : colors.amber;
+  const fg = tone === 'teal' ? colors.teal : tone === 'neutral' ? colors.secondary : colors.ink;
   return (
     <View
       style={[
-        { backgroundColor: colors.amber, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4, alignSelf: 'flex-start' },
+        { backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 4, alignSelf: 'flex-start' },
         style,
       ]}
     >
-      <Txt variant="captionMedium">{label}</Txt>
+      <Txt variant="captionMedium" color={fg}>{label}</Txt>
     </View>
   );
 }
@@ -280,22 +283,27 @@ export function Slider({
   value,
   onChange,
   label,
+  valueText,
 }: {
   value: number;
   onChange: (v: number) => void;
   label: string;
+  // What 0..1 means in real terms, for screen readers (e.g. "Rs 12,000 per bed").
+  valueText?: string;
 }) {
+  const v = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
   return (
     <RNSlider
       style={{ height: 40, marginHorizontal: -2 }}
       minimumValue={0}
       maximumValue={1}
-      value={Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))}
+      value={v}
       onValueChange={onChange}
       minimumTrackTintColor={colors.teal}
       maximumTrackTintColor={colors.divider}
       thumbTintColor={colors.teal}
       accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100), text: valueText }}
     />
   );
 }
@@ -320,25 +328,36 @@ export function BottomNav({
   active,
   onNavigate,
   items = studentTabs,
+  badges,
 }: {
   active: string;
   onNavigate: (k: string) => void;
   items?: NavItem[];
+  badges?: Record<string, number>;
 }) {
   return (
     <View style={{ height: 80, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 8 }}>
       {items.map((t) => {
         const on = t.key === active;
         const c = on ? colors.teal : colors.secondary;
+        const count = badges?.[t.key] ?? 0;
         return (
           <Pressable
             key={t.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
+            accessibilityLabel={count > 0 ? `${t.label}, ${count} waiting` : t.label}
             onPress={() => onNavigate(t.key)}
             style={{ flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
-            <Icon name={t.icon} color={c} />
+            <View>
+              <Icon name={t.icon} color={c} />
+              {count > 0 && (
+                <View style={{ position: 'absolute', top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.amber, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                  <Txt variant="caption" style={{ fontSize: 11, lineHeight: 14 }}>{count > 9 ? '9+' : String(count)}</Txt>
+                </View>
+              )}
+            </View>
             <Txt variant={on ? 'captionMedium' : 'caption'} color={c}>
               {t.label}
             </Txt>

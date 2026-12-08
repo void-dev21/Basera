@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, Chip, Header, Screen, Txt, ownerTabs } from '../components/ui';
-import { ALL_FACILITIES, timeLeft } from '../data';
+import { ALL_FACILITIES, rent, timeLeft } from '../data';
 import { Hostel, OwnerRequest, fetchMyHostels, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, uploadRoomPhoto } from '../lib/api';
 import { RoomAvail } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
@@ -17,7 +17,7 @@ import { navigateTab, useRefreshing } from './Home';
 // (Not in the Figma prototype, which only covers the student side.)
 
 export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams, 'OwnerRequests'>) {
-  const { now, toast, notifications } = useApp();
+  const { now, toast, notifications, ownerPending } = useApp();
   const [items, setItems] = useState<OwnerRequest[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -64,6 +64,7 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
           <Card key={r.id} style={{ gap: 8 }}>
             <Txt variant="action">{`${r.beds} bed${r.beds === 1 ? '' : 's'} · ${r.hostel}, ${r.room}`}</Txt>
             <Txt variant="bodySm">{r.who}</Txt>
+            <Txt variant="bodySm" color={colors.secondary}>{`${rent(r.price)} per bed`}</Txt>
             {r.group.length > 1 && <Txt variant="bodySm" color={colors.secondary}>{`Group: ${r.group.join(', ')}`}</Txt>}
             <Txt variant="caption" color={colors.secondary}>{`Reply within ${timeLeft(r.expiresAt!, now).replace(' left', '')} or the beds are released`}</Txt>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -86,13 +87,13 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
           </Card>
         ))}
       </ScrollView>
-      <BottomNav active="OwnerRequests" items={ownerTabs} onNavigate={(k) => navigateTab(navigation as never, k)} />
+      <BottomNav active="OwnerRequests" items={ownerTabs} badges={{ OwnerRequests: ownerPending }} onNavigate={(k) => navigateTab(navigation as never, k)} />
     </Screen>
   );
 }
 
 export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'OwnerRooms'>) {
-  const { profile, toast } = useApp();
+  const { profile, toast, ownerPending } = useApp();
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [rooms, setRooms] = useState<RoomAvail[] | null>(null);
@@ -195,7 +196,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
           <Card style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <Txt variant="heading" style={{ flex: 1 }}>{hostel.name}</Txt>
-              <Badge label={hostel.verified ? 'Live' : 'Pending approval'} />
+              <Badge label={hostel.verified ? 'Live' : 'Pending approval'} tone={hostel.verified ? 'teal' : 'neutral'} />
             </View>
             <Txt variant="bodySm" color={colors.secondary}>{`${hostel.walk_minutes} min walk from campus`}</Txt>
             {!hostel.verified && (
@@ -220,7 +221,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
           return (
             <Card key={r.room_id} style={{ gap: 8 }}>
               <Txt variant="action">{`Room ${r.number}`}</Txt>
-              <Txt variant="bodySm" color={colors.secondary}>{`Floor ${r.floor} · Rs ${r.price_per_bed.toLocaleString('en-US')} per bed`}</Txt>
+              <Txt variant="bodySm" color={colors.secondary}>{`Floor ${r.floor} · ${rent(r.price_per_bed)} per bed`}</Txt>
               {r.rating_count ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Icon name="star" size={14} color={colors.amber} />
@@ -247,7 +248,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
           );
         })}
       </ScrollView>
-      <BottomNav active="OwnerRooms" items={ownerTabs} onNavigate={(k) => navigateTab(navigation as never, k)} />
+      <BottomNav active="OwnerRooms" items={ownerTabs} badges={{ OwnerRequests: ownerPending }} onNavigate={(k) => navigateTab(navigation as never, k)} />
     </Screen>
   );
 }
@@ -423,7 +424,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
     }
   };
 
-  const remove = async () => {
+  const doRemove = async () => {
     if (!room) return;
     setSaving(true);
     try {
@@ -435,6 +436,14 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
     } finally {
       setSaving(false);
     }
+  };
+
+  const remove = () => {
+    if (!room) return;
+    Alert.alert('Remove this room?', `Room ${room.number} will be deleted.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: doRemove },
+    ]);
   };
 
   return (

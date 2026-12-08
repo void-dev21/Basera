@@ -4,7 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
 import { EmptyArt, Icon } from '../components/Icon';
 import { Badge, Button, Card, Chip, Footer, Header, Screen, Skeleton, Slider, Txt } from '../components/ui';
-import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, formatRs } from '../data';
+import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, rent } from '../data';
 import { GroupMember, createAlert, createGroup, fetchGroupMembers, fetchRooms, friendlyError, joinGroup } from '../lib/api';
 import { Option, RoomAvail, findOptions, roomOption } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
@@ -53,12 +53,22 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
         )}
 
         <View style={{ gap: 8 }}>
-          <Txt variant="label">{`Budget per bed: ${formatRs(budget)}`}</Txt>
-          <Slider label="Budget per bed" value={search.budget / BUDGET_MAX} onChange={(v) => setSearch({ budget: Math.max(500, round(v * BUDGET_MAX, 500)) })} />
+          <Txt variant="label">{`Budget per bed: ${rent(budget)}`}</Txt>
+          <Slider
+            label="Budget per bed"
+            value={search.budget / BUDGET_MAX}
+            valueText={`${rent(budget)} per bed`}
+            onChange={(v) => setSearch({ budget: Math.max(500, round(v * BUDGET_MAX, 500)) })}
+          />
         </View>
         <View style={{ gap: 8 }}>
           <Txt variant="label">{`Max distance: ${search.distance} min walk`}</Txt>
-          <Slider label="Max distance" value={search.distance / DISTANCE_MAX} onChange={(v) => setSearch({ distance: Math.max(1, Math.round(v * DISTANCE_MAX)) })} />
+          <Slider
+            label="Max distance"
+            value={search.distance / DISTANCE_MAX}
+            valueText={`${search.distance} minute walk`}
+            onChange={(v) => setSearch({ distance: Math.max(1, Math.round(v * DISTANCE_MAX)) })}
+          />
         </View>
 
         <View style={{ gap: 8 }}>
@@ -102,10 +112,19 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
             <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               <Txt variant="label" style={{ width: 80 }}>{label}</Txt>
               <View style={{ flex: 1 }}>
-                <Slider label={`${label} importance`} value={search.priorities[k]} onChange={(v) => setPri(k, v)} />
+                <Slider
+                  label={`${label} importance`}
+                  value={search.priorities[k]}
+                  valueText={`${Math.round(search.priorities[k] * 100)} percent`}
+                  onChange={(v) => setPri(k, v)}
+                />
               </View>
+              <Txt variant="label" color={colors.secondary} style={{ width: 40, textAlign: 'right' }}>
+                {`${Math.round(search.priorities[k] * 100)}%`}
+              </Txt>
             </View>
           ))}
+          <Txt variant="caption" color={colors.secondary}>Higher means it counts more when options are ranked.</Txt>
         </View>
       </ScrollView>
       <Footer>
@@ -125,7 +144,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
   const [codeFailed, setCodeFailed] = useState(false);
   const others = search.groupSize - 1;
 
-  // Save the group in the database so friends can join with the 4-digit code.
+  // Save the group in the database so friends can join with the group code.
   const makeGroup = useCallback(() => {
     setCreating(true);
     createGroup(search.groupSize)
@@ -182,7 +201,8 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
 
   const join = async () => {
     const code = joinCode.trim();
-    if (!/^\d{4}$/.test(code)) return toast('Enter the 4-digit group code');
+    // 4 digits for older groups, 6 for groups created after migration 005.
+    if (!/^\d{4,6}$/.test(code)) return toast('Enter the group code');
     setJoining(true);
     try {
       const id = await joinGroup(code);
@@ -203,7 +223,30 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
     <Screen>
       <Header title="Invite your group" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-        <Txt variant="body">Optional – you can do this later</Txt>
+        <Txt variant="body">Friends join with the code below. You can also type names as a reminder – they do not join on their own.</Txt>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          <Txt variant="bodySm">Share this code with your friends</Txt>
+          <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+            <View style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, justifyContent: 'center', paddingHorizontal: 16 }}>
+              <Txt variant="bodySm">
+                {group ? `Basera group ${group.code}` : codeFailed ? 'Could not create a code' : 'Creating your code…'}
+              </Txt>
+            </View>
+            <Button
+              label={codeFailed ? 'Retry' : 'Copy'}
+              variant="secondary"
+              height={48}
+              width={88}
+              disabled={creating || (!group && !codeFailed)}
+              onPress={async () => {
+                if (codeFailed) return makeGroup();
+                if (!group) return;
+                await Clipboard.setStringAsync(`Join my Basera group ${group.code}: we are looking for ${search.groupSize} beds together.`);
+                toast('Copied');
+              }}
+            />
+          </View>
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, height: 48 }}>
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="user" />
@@ -216,7 +259,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
               <Icon name="user" />
             </View>
             <Txt variant="action" style={{ flex: 1 }}>{m.name}</Txt>
-            <Badge label="Joined" />
+            <Badge label="Joined" tone="teal" />
           </View>
         ))}
         {typed.map((n) => (
@@ -243,39 +286,16 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
             <Button label="Add" variant="secondary" height={48} width={88} onPress={add} />
           </View>
         )}
-        <View style={{ gap: 8, marginTop: 8 }}>
-          <Txt variant="bodySm">Share this code so friends can join in the app</Txt>
-          <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-            <View style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, justifyContent: 'center', paddingHorizontal: 16 }}>
-              <Txt variant="bodySm">
-                {group ? `Basera group ${group.code}` : codeFailed ? 'Could not create a code' : 'Creating your code…'}
-              </Txt>
-            </View>
-            <Button
-              label={codeFailed ? 'Retry' : 'Copy'}
-              variant="secondary"
-              height={48}
-              width={88}
-              disabled={creating || (!group && !codeFailed)}
-              onPress={async () => {
-                if (codeFailed) return makeGroup();
-                if (!group) return;
-                await Clipboard.setStringAsync(`Join my Basera group ${group.code}: we are looking for ${search.groupSize} beds together.`);
-                toast('Copied');
-              }}
-            />
-          </View>
-        </View>
         <View style={{ gap: 8 }}>
           <Txt variant="bodySm">Have a group code?</Txt>
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
             <TextInput
               value={joinCode}
-              onChangeText={(t) => setJoinCode(t.replace(/\D/g, '').slice(0, 4))}
-              placeholder="1234"
+              onChangeText={(t) => setJoinCode(t.replace(/\D/g, '').slice(0, 6))}
+              placeholder="123456"
               placeholderTextColor={colors.secondary}
               keyboardType="number-pad"
-              maxLength={4}
+              maxLength={6}
               accessibilityLabel="Group code"
               style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
             />
@@ -369,12 +389,12 @@ export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Opti
               style={{ gap: 4, minHeight: o.best ? 192 : 168 }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ flex: 1 }}>{o.best ? <Badge label="Best match" /> : null}</View>
+                <View style={{ flex: 1 }}>{o.best ? <Badge label="Best match" tone="teal" /> : null}</View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={saved ? 'Remove from saved' : 'Save hostel'}
                   onPress={() => toggleFavourite(o.parts[0].hostelId)}
-                  style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                 >
                   <Icon name="heart" color={saved ? colors.teal : colors.secondary} />
                 </Pressable>
@@ -383,7 +403,7 @@ export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Opti
                   accessibilityState={{ checked: picked }}
                   accessibilityLabel="Select to compare"
                   onPress={() => toggleCompare(o.id)}
-                  style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                 >
                   <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: colors.teal, backgroundColor: picked ? colors.teal : colors.white, alignItems: 'center', justifyContent: 'center' }}>
                     {picked && <Icon name="check" size={14} color={colors.white} />}
@@ -392,8 +412,9 @@ export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Opti
               </View>
               <Txt variant="action">{o.title}</Txt>
               <Txt variant="bodySm" color={colors.secondary}>{o.where}</Txt>
-              <Txt variant="label">{`Rs ${o.price.toLocaleString('en-US')}/person · ${o.walk} min walk`}</Txt>
-              <Txt variant="caption" color={colors.secondary}>{`${o.freeBeds} · ${o.confirmed}`}</Txt>
+              <Txt variant="action">{`${rent(o.price)} per person`}</Txt>
+              <Txt variant="bodySm" color={colors.secondary}>{`${o.walk} min walk · ${o.freeBeds}`}</Txt>
+              <Txt variant="captionMedium" color={colors.teal}>{o.confirmed}</Txt>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                 <Txt variant="captionMedium" color={colors.teal} style={{ flexShrink: 1 }}>{o.footer}</Txt>
                 <Txt variant="label" color={colors.teal}>Open ›</Txt>
@@ -428,7 +449,7 @@ export function Compare({ navigation, route }: NativeStackScreenProps<RootParams
 
   const rows: [string, (o: Option) => string][] = [
     ['Where', (o) => o.where],
-    ['Price / person', (o) => `Rs ${o.price.toLocaleString('en-US')}`],
+    ['Price / person', (o) => rent(o.price)],
     ['Walk', (o) => `${o.walk} min`],
     ['Free beds', (o) => o.freeBeds],
     ['Confirmed', (o) => o.confirmed],
@@ -443,8 +464,16 @@ export function Compare({ navigation, route }: NativeStackScreenProps<RootParams
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ width: 96 }} />
           {opts.map((o) => (
-            <View key={o.id} style={{ flex: 1 }}>
+            <View key={o.id} style={{ flex: 1, gap: 4 }}>
               <Txt variant="action">{o.title}</Txt>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${o.title}`}
+                onPress={() => navigation.navigate('RoomDetail', { optionId: o.id })}
+                style={{ height: 36, justifyContent: 'center' }}
+              >
+                <Txt variant="label" color={colors.teal}>Open ›</Txt>
+              </Pressable>
             </View>
           ))}
         </View>
@@ -494,12 +523,14 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
           <Txt variant="body" style={{ textAlign: 'center' }}>Nothing fits all your limits</Txt>
         </View>
         <Card style={{ gap: 8 }}>
-          <Txt variant="action">{`Budget per bed: ${formatRs(search.budget)}`}</Txt>
+          <Txt variant="action">{`Budget per bed: ${rent(search.budget)}`}</Txt>
           <Slider
             label="Budget per bed"
             value={Math.min(1, search.budget / BUDGET_MAX)}
+            valueText={`${rent(search.budget)} per bed`}
             onChange={(v) => setSearch({ budget: Math.max(500, round(v * BUDGET_MAX, 500)) })}
           />
+          <Button label="Search with this budget" variant="secondary" height={48} onPress={() => navigation.replace('Loading')} />
         </Card>
         <Card
           onPress={() => {
@@ -508,7 +539,7 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
           }}
           style={{ gap: 8 }}
         >
-          <Txt variant="action" color={colors.teal}>{`Raise budget to ${formatRs(raised.budget)} →`}</Txt>
+          <Txt variant="action" color={colors.teal}>{`Raise budget to ${rent(raised.budget)} →`}</Txt>
           <Txt variant="bodySm">{`${fits} option${fits === 1 ? '' : 's'} fit${fits === 1 ? 's' : ''}`}</Txt>
         </Card>
         {closest.length > 0 && (
@@ -521,7 +552,7 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
                   <Txt variant="label" color={colors.teal}>View ›</Txt>
                 </View>
                 <Txt variant="bodySm" color={colors.secondary}>
-                  {`${formatRs(r.price_per_bed)} · ${r.walk_minutes} min walk · ${r.free_beds} bed${r.free_beds === 1 ? '' : 's'} free`}
+                  {`${rent(r.price_per_bed)} · ${r.walk_minutes} min walk · ${r.free_beds} bed${r.free_beds === 1 ? '' : 's'} free`}
                 </Txt>
               </Card>
             ))}

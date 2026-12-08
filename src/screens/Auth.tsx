@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Logo } from '../components/Icon';
+import { Icon, Logo } from '../components/Icon';
 import { Button, Footer, Header, Screen, Txt } from '../components/ui';
 import { EMAIL_CODES_ENABLED } from '../config';
 import { friendlyError, passwordAuth, sendOtp, verifyOtp } from '../lib/api';
@@ -51,8 +51,12 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
 
   return (
     <Screen>
-      <View style={{ minHeight: 56 }} />
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, paddingHorizontal: PAD, paddingBottom: PAD }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 16, paddingHorizontal: PAD, paddingVertical: PAD }}
+          keyboardShouldPersistTaps="handled"
+        >
         <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
           <Logo />
           <Txt variant="title" style={{ textAlign: 'center' }}>Basera</Txt>
@@ -101,6 +105,8 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
               secureTextEntry
               autoCapitalize="none"
               autoCorrect={false}
+              returnKeyType="go"
+              onSubmitEditing={submit}
               accessibilityLabel="Password"
               style={{
                 height: 56,
@@ -116,7 +122,12 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
               }}
             />
           )}
-          {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
+          {error && (
+            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+              <Icon name="info" size={16} color={colors.amber} />
+              <Txt variant="bodySm" style={{ flex: 1 }}>{error}</Txt>
+            </View>
+          )}
         </View>
         <Button
           label={busy ? (EMAIL_CODES_ENABLED ? 'Sending code…' : 'Signing in…') : asOwner ? 'Continue as hostel owner' : EMAIL_CODES_ENABLED ? 'Continue with university email' : 'Sign in / Sign up'}
@@ -133,12 +144,11 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
             setError(null);
           }}
         />
-      </View>
-      <View style={{ paddingHorizontal: PAD, paddingBottom: PAD }}>
         <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>
           {asOwner ? 'Hostel owners list their rooms here' : 'FAST students only'}
         </Txt>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
@@ -210,7 +220,12 @@ export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, '
             style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}
           />
         </Pressable>
-        {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
+        {error && (
+          <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Icon name="info" size={16} color={colors.amber} />
+            <Txt variant="bodySm" style={{ flex: 1 }}>{error}</Txt>
+          </View>
+        )}
         <Button label="Resend code" variant="text" onPress={resend} />
       </View>
       <Footer>
@@ -243,8 +258,9 @@ export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams
 
   return (
     <Screen>
-      <Header title={editing ? 'Edit profile' : 'Welcome to Basera'} onBack={editing ? navigation.goBack : undefined} home={false} />
-      <View style={{ flex: 1, padding: PAD, paddingTop: 16, gap: 16 }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Header title={editing ? 'Edit profile' : 'Welcome to Basera'} onBack={editing ? navigation.goBack : undefined} home={false} />
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
         <Txt variant="body">{editing ? 'Update the name shown to hostel owners and your group.' : 'What should we call you? Hostel owners see this name on your requests.'}</Txt>
         <TextInput
           value={name}
@@ -253,14 +269,17 @@ export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams
           placeholderTextColor={colors.secondary}
           autoCapitalize="words"
           maxLength={40}
+          returnKeyType="go"
+          onSubmitEditing={save}
           accessibilityLabel="Your name"
           style={{ height: 56, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
         />
         {error && <Txt variant="bodySm" color={colors.ink}>{error}</Txt>}
-      </View>
-      <Footer>
-        <Button label={busy ? 'Saving…' : 'Continue'} disabled={name.trim().length < 2 || busy} onPress={save} />
-      </Footer>
+        </ScrollView>
+        <Footer>
+          <Button label={busy ? 'Saving…' : 'Continue'} disabled={name.trim().length < 2 || busy} onPress={save} />
+        </Footer>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }

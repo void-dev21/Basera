@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { Icon } from '../components/Icon';
@@ -29,6 +30,8 @@ type Ctx = {
   favourites: string[];
   toggleFavourite: (hostelId: string) => Promise<void>;
   holds: Hold[];
+  reviewedHostels: string[];
+  ownerPending: number;
   notifications: Notif[];
   refresh: () => Promise<void>;
   saveProfile: (patch: Parameters<typeof api.updateProfile>[1]) => Promise<void>;
@@ -40,6 +43,8 @@ type Ctx = {
 const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
 
+const GROUP_KEY = 'basera.group';
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(!isConfigured);
   const [session, setSession] = useState<Session | null>(null);
@@ -48,9 +53,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [email, setEmail] = useState('');
   const [search, setSearchState] = useState<SearchParams>(defaultSearch);
   const [groupNames, setGroupNames] = useState<string[]>([]);
-  const [group, setGroup] = useState<{ id: string; code: string } | null>(null);
+  const [group, setGroupState] = useState<{ id: string; code: string } | null>(null);
   const [favourites, setFavourites] = useState<string[]>([]);
   const [holds, setHolds] = useState<Hold[]>([]);
+  const [reviewedHostels, setReviewedHostels] = useState<string[]>([]);
+  const [ownerPending, setOwnerPending] = useState(0);
   const [notifications, setNotifications] = useState<Notif[]>([]);
   const [releasing, setReleasing] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -71,11 +78,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setHolds([]);
         setNotifications([]);
         setFavourites([]);
-        setGroup(null);
+        setReviewedHostels([]);
+        setOwnerPending(0);
+        setGroupState(null);
+        AsyncStorage.removeItem(GROUP_KEY).catch(() => undefined);
         setReady(true);
       }
     });
     return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // A group code survives closing the app, so "Skip for now" is not a dead end.
+  useEffect(() => {
+    AsyncStorage.getItem(GROUP_KEY)
+      .then((v) => {
+        if (!v) return;
+        const g = JSON.parse(v) as { id?: string; code?: string };
+        if (g.id && g.code) setGroupState({ id: g.id, code: g.code });
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -90,12 +111,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setProfile(p);
       setLoadError(null);
       if (p.role === 'student') {
-        const [h, n, f] = await Promise.all([api.fetchMyHolds(uid), api.fetchNotifications(uid), api.fetchFavourites(uid)]);
+        const [h, n, f, rv] = await Promise.all([
+          api.fetchMyHolds(uid),
+          api.fetchNotifications(uid),
+          api.fetchFavourites(uid),
+          api.fetchMyReviewedHostels(uid),
+        ]);
         setHolds(h);
         setNotifications(n);
         setFavourites(f);
+        setReviewedHostels(rv);
       } else {
-        setNotifications(await api.fetchNotifications(uid));
+        const [n, reqs] = await Promise.all([api.fetchNotifications(uid), api.fetchOwnerRequests()]);
+        setNotifications(n);
+        setOwnerPending(reqs.filter((r) => r.status === 'requested').length);
       }
     } catch (e) {
       console.warn('refresh failed', e);
@@ -125,6 +154,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setSearch = useCallback((p: Partial<SearchParams>) => setSearchState((s) => ({ ...s, ...p })), []);
   const toast = useCallback((m: string) => setMessage(m), []);
+  const setGroup = useCallback((g: { id: string; code: string } | null) => {
+    setGroupState(g);
+    const write = g ? AsyncStorage.setItem(GROUP_KEY, JSON.stringify(g)) : AsyncStorage.removeItem(GROUP_KEY);
+    write.catch(() => undefined);
+  }, []);
 
   const saveProfile: Ctx['saveProfile'] = useCallback(
     async (patch) => {
@@ -165,8 +199,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const value = useMemo(
-    () => ({ ready, session, profile, loadError, email, setEmail, search, setSearch, groupNames, setGroupNames, group, setGroup, favourites, toggleFavourite, holds, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
-    [ready, session, profile, loadError, email, search, setSearch, groupNames, group, favourites, toggleFavourite, holds, notifications, refresh, saveProfile, toast, now],
+    () => ({ ready, session, profile, loadError, email, setEmail, search, setSearch, groupNames, setGroupNames, group, setGroup, favourites, toggleFavourite, holds, reviewedHostels, ownerPending, notifications, refresh, saveProfile, requestRelease: setReleasing, toast, now }),
+    [ready, session, profile, loadError, email, search, setSearch, groupNames, group, setGroup, favourites, toggleFavourite, holds, reviewedHostels, ownerPending, notifications, refresh, saveProfile, toast, now],
   );
 
   return (

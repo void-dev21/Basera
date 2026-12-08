@@ -48,7 +48,7 @@ export function friendlyError(e: unknown): string {
     invalid_input: 'Please check the details you entered.',
     cannot_remove_beds: 'Those beds are held or occupied right now, so they cannot be removed.',
     room_has_holds: 'This room has active requests or holds. Answer or wait for them first.',
-    invalid_code: 'That group code does not exist. Check the 4 digits and try again.',
+    invalid_code: 'That group code does not exist. Check the code and try again.',
     group_full: 'That group is already full.',
     'duplicate key value': 'You have already done that.',
   };
@@ -118,6 +118,11 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id
 /* ---------- rooms & matching input ---------- */
 export async function fetchRooms(): Promise<RoomAvail[]> {
   return must(await supabase.from('room_availability').select('*')) as RoomAvail[];
+}
+
+// Saved hostels open their own room list, independent of the current search filters.
+export async function fetchHostelRooms(hostelId: string): Promise<RoomAvail[]> {
+  return must(await supabase.from('room_availability').select('*').eq('hostel_id', hostelId).order('price_per_bed')) as RoomAvail[];
 }
 
 /* ---------- student holds ---------- */
@@ -352,6 +357,12 @@ export async function setFavourite(userId: string, hostelId: string, on: boolean
 }
 
 /* ---------- reviews & reports ---------- */
+// One review per hostel (unique in the database), so the UI can hide the button once done.
+export async function fetchMyReviewedHostels(studentId: string): Promise<string[]> {
+  const rows = must(await supabase.from('reviews').select('hostel_id').eq('student_id', studentId)) as { hostel_id: string }[];
+  return rows.map((r) => r.hostel_id);
+}
+
 export async function submitReview(studentId: string, hostelId: string, stars: number, comment: string) {
   const { error } = await supabase.from('reviews').insert({
     student_id: studentId,

@@ -29,6 +29,9 @@ export const defaultSearch: SearchParams = {
 };
 
 export const formatRs = (n: number) => 'Rs ' + n.toLocaleString('en-US');
+// Rent is always monthly in this product; never show a bare Rs figure to a student.
+export const rent = (n: number) => `${formatRs(n)}/month`;
+export const sleepLabel = (v: number | null | undefined) => (v == null ? 'mixed' : v < 0.35 ? 'early' : v > 0.65 ? 'late' : 'mixed');
 
 export type HoldStatus = 'requested' | 'accepted' | 'declined' | 'expired' | 'released' | 'moved_in';
 

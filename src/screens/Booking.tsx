@@ -3,7 +3,7 @@ import { Image, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'r
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ErrorAlert, Icon, SuccessTick } from '../components/Icon';
 import { Badge, Button, Card, Footer, Header, Screen, Txt } from '../components/ui';
-import { VISIT_DAYS, VISIT_TIMES, timeLeft, visitDate } from '../data';
+import { VISIT_DAYS, VISIT_TIMES, rent, sleepLabel, timeLeft, visitDate } from '../data';
 import { bookVisit, confirmMoveIn, fetchHoldOwnerPhone, friendlyError, releaseHold, reportListing, requestBeds } from '../lib/api';
 import { RootParams, goHome } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
@@ -54,6 +54,10 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
   const group = [profile?.full_name ?? 'Me', ...groupNames].slice(0, beds);
   const saved = primary ? favourites.includes(primary.hostel_id) : false;
   const residents = rooms.reduce((s, r) => s + (r.residents ?? 0), 0);
+  const social = rooms.reduce((s, r) => s + (r.social_count ?? 0), 0);
+  const smokers = rooms.reduce((s, r) => s + (r.smoking_count ?? 0), 0);
+  const sleepVals = rooms.filter((r) => r.avg_sleeps != null);
+  const avgSleep = sleepVals.length ? sleepVals.reduce((s, r) => s + (r.avg_sleeps ?? 0), 0) / sleepVals.length : null;
 
   const request = async () => {
     setBusy(true);
@@ -118,7 +122,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
             <Txt variant="heading">{`${beds} BED${beds === 1 ? '' : 'S'} FREE`}</Txt>
           </View>
         </View>
-        <Txt variant="action" style={{ textAlign: 'center' }}>{`Rs ${opt.price.toLocaleString('en-US')} per bed | ${opt.walk} min walk`}</Txt>
+        <Txt variant="action" style={{ textAlign: 'center' }}>{`${rent(opt.price)} per bed | ${opt.walk} min walk`}</Txt>
         {primary?.rating_count ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
             <Icon name="star" size={16} color={colors.amber} />
@@ -140,6 +144,11 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
             ? `Roommate fit: ${Math.round(opt.fit * 100)}% · ${residents} resident${residents === 1 ? '' : 's'}`
             : 'No residents yet, so roommates cannot be scored'}
         </Txt>
+        {residents > 0 && (
+          <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>
+            {`${social} social · ${smokers} smoker${smokers === 1 ? '' : 's'} · ${sleepLabel(avgSleep)} sleepers`}
+          </Txt>
+        )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {Array.from({ length: beds }).map((_, i) => (
             <View
@@ -270,7 +279,7 @@ export function Booking({ navigation, route }: NativeStackScreenProps<RootParams
         </View>
         <Card style={{ gap: 8 }}>
           <Txt variant="action">{`${hold.hostel}, ${hold.room}`}</Txt>
-          <Txt variant="action">{`${hold.beds} beds | Rs ${hold.price.toLocaleString('en-US')} each`}</Txt>
+          <Txt variant="action">{`${hold.beds} beds | ${rent(hold.price)} each`}</Txt>
           <Txt variant="bodySm">{`Group: ${hold.group.join(', ')}`}</Txt>
           {!waiting && phone ? (
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -299,7 +308,7 @@ export function RequestFailed({ navigation, route }: NativeStackScreenProps<Root
       </View>
       <Footer>
         <View style={{ backgroundColor: colors.tint, borderRadius: radius.card, padding: 16 }}>
-          <Txt variant="bodySm" style={{ textAlign: 'center' }}>Nothing was held. You were not charged</Txt>
+          <Txt variant="bodySm" style={{ textAlign: 'center' }}>No payment is needed to request a bed.</Txt>
         </View>
         <Button label="Try Again" onPress={navigation.goBack} />
         <Button label="Go Back" variant="secondary" onPress={() => navigation.navigate('SearchForm')} />
