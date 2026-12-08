@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
@@ -6,7 +6,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, Chip, Header, Screen, Txt, ownerTabs } from '../components/ui';
 import { ALL_FACILITIES, timeLeft } from '../data';
-import { Hostel, OwnerRequest, fetchMyHostel, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, uploadRoomPhoto } from '../lib/api';
+import { Hostel, OwnerRequest, fetchMyHostels, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, uploadRoomPhoto } from '../lib/api';
 import { RoomAvail } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
@@ -93,20 +93,22 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
 
 export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'OwnerRooms'>) {
   const { profile, toast } = useApp();
-  const [hostel, setHostel] = useState<Hostel | null>(null);
+  const [hostels, setHostels] = useState<Hostel[]>([]);
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const [rooms, setRooms] = useState<RoomAvail[] | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const hostel = hostels.find((h) => h.id === pickedId) ?? hostels[0] ?? null;
 
   const load = useCallback(async () => {
     if (!profile) return;
     try {
-      const h = await fetchMyHostel(profile.email);
-      setHostel(h);
-      setRooms(h ? await fetchOwnerRooms(h.id) : []);
+      const hs = await fetchMyHostels(profile.email);
+      setHostels(hs);
+      setPickedId((id) => (hs.some((h) => h.id === id) ? id : hs[0]?.id ?? null));
     } catch (e) {
       toast(friendlyError(e));
-      setRooms((v) => v ?? []);
+      setHostels([]);
     } finally {
       setLoaded(true);
     }
@@ -118,11 +120,30 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
     }, [load]),
   );
 
+  // Rooms belong to the selected hostel, so load them again when the owner switches.
+  useEffect(() => {
+    let live = true;
+    if (!hostel) {
+      setRooms([]);
+      return;
+    }
+    fetchOwnerRooms(hostel.id)
+      .then((r) => live && setRooms(r))
+      .catch((e) => {
+        if (!live) return;
+        toast(friendlyError(e));
+        setRooms([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [hostel?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setFree = async (r: RoomAvail, free: number) => {
     setBusy(r.room_id);
     try {
       await ownerSetFree(r.room_id, free);
-      await load();
+      setRooms(await fetchOwnerRooms(r.hostel_id));
     } catch (e) {
       toast(friendlyError(e));
     } finally {
@@ -144,14 +165,30 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
 
   return (
     <Screen>
-      <Header title="Your hostel" home={false} />
+      <Header title="Your hostels" home={false} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} refreshControl={useRefreshing()}>
-        {loaded && !hostel && (
+        {loaded && hostels.length === 0 && (
           <Card style={{ gap: 8 }}>
             <Txt variant="heading">Set up your hostel</Txt>
             <Txt variant="bodySm" color={colors.secondary}>Add your hostel's name and walking distance from campus, then list your rooms and beds.</Txt>
             <Button label="Set up hostel" onPress={() => navigation.navigate('OwnerHostel')} />
           </Card>
+        )}
+
+        {hostels.length > 1 && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {hostels.map((h) => (
+              <Chip
+                key={h.id}
+                label={h.name}
+                selected={h.id === hostel?.id}
+                onPress={() => {
+                  setPickedId(h.id);
+                  setRooms(null);
+                }}
+              />
+            ))}
+          </View>
         )}
 
         {hostel && (
@@ -166,7 +203,8 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
                 Students cannot see your hostel until the Basera team approves it. You can add rooms in the meantime.
               </Txt>
             )}
-            <Button label="Edit hostel details" variant="secondary" height={48} onPress={() => navigation.navigate('OwnerHostel')} />
+            <Button label="Edit hostel details" variant="secondary" height={48} onPress={() => navigation.navigate('OwnerHostel', { hostelId: hostel.id })} />
+            <Button label="Add another hostel" variant="secondary" height={48} onPress={() => navigation.navigate('OwnerHostel')} />
           </Card>
         )}
 
@@ -252,8 +290,9 @@ function Field({ label, value, onChange, placeholder, keyboardType, multiline }:
 
 const digits = (t: string) => t.replace(/[^0-9]/g, '');
 
-export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, 'OwnerHostel'>) {
+export function OwnerHostel({ navigation, route }: NativeStackScreenProps<RootParams, 'OwnerHostel'>) {
   const { profile, toast } = useApp();
+  const hostelId = route.params?.hostelId ?? null;
   const [name, setName] = useState('');
   const [walk, setWalk] = useState('');
   const [phone, setPhone] = useState('');
@@ -267,7 +306,13 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
       let alive = true;
       (async () => {
         try {
-          const h = profile ? await fetchMyHostel(profile.email) : null;
+          const hostels = profile ? await fetchMyHostels(profile.email) : [];
+          const h = hostelId ? hostels.find((x) => x.id === hostelId) : null;
+          if (hostelId && !h) {
+            toast('That hostel is not yours');
+            navigation.goBack();
+            return;
+          }
           if (alive && h) {
             setName(h.name);
             setWalk(String(h.walk_minutes));
@@ -284,7 +329,7 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
       return () => {
         alive = false;
       };
-    }, [profile, toast]),
+    }, [profile, toast, hostelId]),
   );
 
   const save = async () => {
@@ -293,8 +338,8 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
     if (!w || w < 1 || w > 120) return toast('Enter the walking time in minutes (1–120)');
     setSaving(true);
     try {
-      await saveHostel({ name: name.trim(), walk: w, phone: phone.trim(), address: address.trim(), gender });
-      toast('Hostel saved');
+      await saveHostel({ name: name.trim(), walk: w, phone: phone.trim(), address: address.trim(), gender, hostelId });
+      toast(hostelId ? 'Hostel saved' : 'Hostel added');
       navigation.goBack();
     } catch (e) {
       toast(friendlyError(e));
@@ -305,7 +350,7 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
 
   return (
     <Screen>
-      <Header title="Hostel details" home={false} onBack={() => navigation.goBack()} />
+      <Header title={hostelId ? 'Hostel details' : 'Add a hostel'} home={false} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
         <Field label="Hostel name" value={name} onChange={setName} placeholder="Al-Noor Hostel" />
         <Field label="Walk from campus (minutes)" value={walk} onChange={(t) => setWalk(digits(t))} placeholder="5" keyboardType="number-pad" />
@@ -325,7 +370,7 @@ export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, '
             ))}
           </View>
         </View>
-        <Button label={saving ? 'Saving…' : 'Save hostel'} disabled={saving || !ready} onPress={save} />
+        <Button label={saving ? 'Saving…' : hostelId ? 'Save hostel' : 'Add hostel'} disabled={saving || !ready} onPress={save} />
       </ScrollView>
     </Screen>
   );

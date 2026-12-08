@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
@@ -6,7 +6,7 @@ import { EmptyArt, Icon } from '../components/Icon';
 import { Badge, Button, Card, Chip, Footer, Header, Screen, Skeleton, Slider, Txt } from '../components/ui';
 import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, formatRs } from '../data';
 import { GroupMember, createAlert, createGroup, fetchGroupMembers, fetchRooms, friendlyError, joinGroup } from '../lib/api';
-import { Option, RoomAvail, findOptions } from '../lib/matching';
+import { Option, RoomAvail, findOptions, roomOption } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
@@ -109,7 +109,7 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
         </View>
       </ScrollView>
       <Footer>
-        <Button label="Show options" onPress={() => navigation.navigate(group ? 'InviteFriends' : 'Loading')} />
+        <Button label="Show options" onPress={() => navigation.navigate(search.mode === 'group' ? 'InviteFriends' : 'Loading')} />
       </Footer>
     </Screen>
   );
@@ -121,19 +121,24 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [codeFailed, setCodeFailed] = useState(false);
   const others = search.groupSize - 1;
 
   // Save the group in the database so friends can join with the 4-digit code.
+  const makeGroup = useCallback(() => {
+    setCreating(true);
+    createGroup(search.groupSize)
+      .then((g) => {
+        setGroup(g);
+        setCodeFailed(false);
+      })
+      .catch(() => setCodeFailed(true))
+      .finally(() => setCreating(false));
+  }, [search.groupSize, setGroup]);
+
   useEffect(() => {
-    let live = true;
-    if (!group) {
-      createGroup(search.groupSize)
-        .then((g) => live && setGroup(g))
-        .catch((e) => live && toast(friendlyError(e)));
-    }
-    return () => {
-      live = false;
-    };
+    if (!group) makeGroup();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Poll while this screen is open: friends who joined appear and join the booking group.
@@ -242,15 +247,18 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
           <Txt variant="bodySm">Share this code so friends can join in the app</Txt>
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
             <View style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, justifyContent: 'center', paddingHorizontal: 16 }}>
-              <Txt variant="bodySm">{group ? `Basera group ${group.code}` : 'Creating your code…'}</Txt>
+              <Txt variant="bodySm">
+                {group ? `Basera group ${group.code}` : codeFailed ? 'Could not create a code' : 'Creating your code…'}
+              </Txt>
             </View>
             <Button
-              label="Copy"
+              label={codeFailed ? 'Retry' : 'Copy'}
               variant="secondary"
               height={48}
               width={88}
-              disabled={!group}
+              disabled={creating || (!group && !codeFailed)}
               onPress={async () => {
+                if (codeFailed) return makeGroup();
                 if (!group) return;
                 await Clipboard.setStringAsync(`Join my Basera group ${group.code}: we are looking for ${search.groupSize} beds together.`);
                 toast('Copied');
@@ -460,9 +468,21 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
   const { search, setSearch, profile, toast } = useApp();
   const raised = { ...search, budget: search.budget + 1500 };
   const fits = findOptions(searchCache.rooms, raised, Date.now(), profile).length;
-  const closest = [...searchCache.rooms]
+  const sameType = searchCache.rooms.filter(
+    (r) =>
+      search.gender === 'any' || !r.hostel_gender || r.hostel_gender === 'mixed' || r.hostel_gender === search.gender,
+  );
+  const closest = sameType
     .filter((r) => r.free_beds > 0)
-    .sort((a, b) => Math.abs(a.price_per_bed - search.budget) - Math.abs(b.price_per_bed - search.budget))[0];
+    .sort((a, b) => Math.abs(a.price_per_bed - search.budget) - Math.abs(b.price_per_bed - search.budget))
+    .slice(0, 3);
+
+  // Closest rooms are not real options, so add one to the shared cache before opening details.
+  const open = (r: RoomAvail) => {
+    const o = roomOption(r, search.mode === 'solo' ? 1 : search.groupSize);
+    searchCache.options = [o, ...searchCache.options.filter((x) => x.id !== o.id)];
+    navigation.navigate('RoomDetail', { optionId: o.id });
+  };
 
   return (
     <Screen>
@@ -473,6 +493,14 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
           <Txt variant="title" style={{ textAlign: 'center' }}>No exact match</Txt>
           <Txt variant="body" style={{ textAlign: 'center' }}>Nothing fits all your limits</Txt>
         </View>
+        <Card style={{ gap: 8 }}>
+          <Txt variant="action">{`Budget per bed: ${formatRs(search.budget)}`}</Txt>
+          <Slider
+            label="Budget per bed"
+            value={Math.min(1, search.budget / BUDGET_MAX)}
+            onChange={(v) => setSearch({ budget: Math.max(500, round(v * BUDGET_MAX, 500)) })}
+          />
+        </Card>
         <Card
           onPress={() => {
             setSearch({ budget: raised.budget });
@@ -480,15 +508,23 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
           }}
           style={{ gap: 8 }}
         >
-          <Txt variant="action" color={colors.teal}>Raise budget by Rs. 1,500 →</Txt>
+          <Txt variant="action" color={colors.teal}>{`Raise budget to ${formatRs(raised.budget)} →`}</Txt>
           <Txt variant="bodySm">{`${fits} option${fits === 1 ? '' : 's'} fit${fits === 1 ? 's' : ''}`}</Txt>
         </Card>
-        {closest && (
+        {closest.length > 0 && (
           <>
             <Txt variant="action">Closest matches</Txt>
-            <Card>
-              <Txt variant="bodySm">{`${closest.hostel_name}, Room ${closest.number} | ${formatRs(closest.price_per_bed)} | ${closest.walk_minutes} min`}</Txt>
-            </Card>
+            {closest.map((r) => (
+              <Card key={r.room_id} onPress={() => open(r)} style={{ gap: 4 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <Txt variant="action" style={{ flex: 1 }}>{`${r.hostel_name}, Room ${r.number}`}</Txt>
+                  <Txt variant="label" color={colors.teal}>View ›</Txt>
+                </View>
+                <Txt variant="bodySm" color={colors.secondary}>
+                  {`${formatRs(r.price_per_bed)} · ${r.walk_minutes} min walk · ${r.free_beds} bed${r.free_beds === 1 ? '' : 's'} free`}
+                </Txt>
+              </Card>
+            ))}
           </>
         )}
       </ScrollView>

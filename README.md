@@ -9,7 +9,7 @@ and get a 48-hour hold once the hostel owner accepts. Owners use the same app in
 
 1. Create a free project at supabase.com.
 2. **SQL editor** → paste and run `supabase/migrations/001_schema.sql`, then
-   `002_owner_system.sql`, then `003_features.sql` (in that order).
+   `002_owner_system.sql`, `003_features.sql`, then `004_multiple_hostels.sql` (in that order).
 3. Edit the owner emails in `supabase/seed.sql` (use real emails the owners can receive a code on), then run it.
    This creates sample hostels, rooms and beds. Replace them with real data later (Table editor).
 4. **Authentication → Emails → Magic link** template: make sure the body contains the code, e.g.
@@ -36,7 +36,7 @@ to be an owner. Any other email is rejected by the database.
 
 ## 3. Demo data for testing (optional)
 
-Run `supabase/seed_demo.sql` in the SQL editor (after the three migrations) to get 7 hostels,
+Run `supabase/seed_demo.sql` in the SQL editor (after the four migrations) to get 7 hostels,
 16 rooms, holds in every state, reviews with ratings, favourites, reports, notifications and a
 group with join code **4821**.
 
@@ -85,8 +85,10 @@ In-app alerts and live updates work without this. For phone push notifications:
 - **Report a listing** from the room page; reports go to the Basera team.
 - **Saved hostels**: tap the heart on a result (also shown on Home).
 - **Compare two options** side by side from the results screen.
-- **Real group codes**: the 4-digit code is saved; friends enter it under “Have a group code?”
-  and join the same group.
+- **Real group codes**: creating a group returns a 4-digit code; friends enter it under
+  “Have a group code?” and join the same group.
+- **Multiple hostels per owner**: an owner account can add and switch between several hostels,
+  each with its own rooms and requests (`004_multiple_hostels.sql`).
 - **Roommate matching**: rooms are scored against the sleep/study/smoking answers of students
   already living there.
 - **Address** on the room page with an “Open in Maps” link; the owner's **phone** (call or

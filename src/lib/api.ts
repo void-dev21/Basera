@@ -249,15 +249,15 @@ export type Hostel = {
   verified: boolean;
 };
 
-// Owners have one hostel (v1). owner_email is stored lowercase by the database.
-export async function fetchMyHostel(email: string): Promise<Hostel | null> {
+// Owners can have several hostels; owner_email is stored lowercase by the database.
+export async function fetchMyHostels(email: string): Promise<Hostel[]> {
   const { data, error } = await supabase
     .from('hostels')
     .select('id, name, walk_minutes, phone, address, gender, verified')
     .eq('owner_email', email.toLowerCase())
-    .maybeSingle();
+    .order('name');
   if (error) throw new Error(error.message);
-  return (data as Hostel | null) ?? null;
+  return (data as Hostel[] | null) ?? [];
 }
 
 export async function fetchOwnerRooms(hostelId: string): Promise<RoomAvail[]> {
@@ -272,6 +272,7 @@ export async function saveHostel(v: {
   phone: string;
   address: string;
   gender: 'boys' | 'girls' | 'mixed';
+  hostelId?: string | null;
 }): Promise<string> {
   const { data, error } = await supabase.rpc('owner_save_hostel', {
     p_name: v.name,
@@ -279,6 +280,7 @@ export async function saveHostel(v: {
     p_phone: v.phone,
     p_address: v.address,
     p_gender: v.gender,
+    p_hostel: v.hostelId ?? null,
   });
   if (error) throw new Error(error.message);
   return data as string;

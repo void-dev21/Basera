@@ -24,7 +24,7 @@ export type RootParams = {
   Settings: undefined;
   OwnerRequests: undefined;
   OwnerRooms: undefined;
-  OwnerHostel: undefined;
+  OwnerHostel: { hostelId?: string } | undefined;
   OwnerRoomEdit: { room?: RoomAvail; hostelId: string };
 };
 

@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types scripts/test-matching.mjs
 import assert from 'node:assert/strict';
-import { findOptions, lifestyleFit } from '../src/lib/matching.ts';
+import { findOptions, lifestyleFit, roomOption } from '../src/lib/matching.ts';
 
 const now = Date.parse('2026-11-28T12:00:00Z');
 const two = '2026-11-26T12:00:00Z';
@@ -62,5 +62,14 @@ const late = { ...rooms[0], residents: 4, avg_sleeps: 0.9, social_count: 3, smok
 const me = { sleeps: 0.3, study: 'Quiet', smoking: 'No' };
 assert.ok(lifestyleFit(early, me) > lifestyleFit(late, me));
 assert.equal(lifestyleFit(early, null), 0.5);
+
+// 9. Closest-match room option caps beds at what is free, so it can still be booked.
+const few = room({ room_id: 'r5', number: '5', free_beds: 2, total_beds: 4 });
+const ro = roomOption(few, 4, now);
+assert.equal(ro.id, 'closest:r5');
+assert.equal(ro.parts.length, 1);
+assert.equal(ro.parts[0].roomId, 'r5');
+assert.equal(ro.parts[0].beds, 2);
+assert.equal(roomOption(room({ room_id: 'r9', free_beds: 1, total_beds: 1 }), 1, now).parts[0].beds, 1);
 
 console.log('matching: all tests passed');

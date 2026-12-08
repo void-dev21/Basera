@@ -181,3 +181,23 @@ export function findOptions(rooms: RoomAvail[], p: SearchParams, now = Date.now(
   }
   return top;
 }
+
+// One room as an option, for the "closest match" fallback when nothing fits every limit.
+// Beds are capped at what the room actually has, so the request can still be booked.
+export function roomOption(r: RoomAvail, beds: number, now = Date.now()): Option {
+  const take = Math.max(1, Math.min(beds, r.free_beds));
+  return {
+    id: `closest:${r.room_id}`,
+    title: `${r.total_beds}-bed room`,
+    where: `${r.hostel_name}, Room ${r.number}`,
+    price: r.price_per_bed,
+    walk: r.walk_minutes,
+    freeBeds: `Free beds: ${r.free_beds}/${r.total_beds}`,
+    confirmed: confirmedText([r], now),
+    footer: take < beds ? `Only ${take} bed${take === 1 ? '' : 's'} free for your group` : `${r.free_beds} bed${r.free_beds === 1 ? '' : 's'} free`,
+    facilities: r.facilities,
+    parts: [part(r, take)],
+    score: 0,
+    fit: lifestyleFit(r),
+  };
+}
