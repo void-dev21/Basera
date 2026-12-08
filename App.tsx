@@ -20,7 +20,7 @@ import { Home } from './src/screens/Home';
 import { Empty, InviteFriends, Loading, Options, SearchForm } from './src/screens/Search';
 import { Booking, MoveIn, RequestFailed, RequestSent, RoomDetail, VisitSlot } from './src/screens/Booking';
 import { Holds, Profile, Settings } from './src/screens/Account';
-import { OwnerRequests, OwnerRooms } from './src/screens/Owner';
+import { OwnerHostel, OwnerRequests, OwnerRoomEdit, OwnerRooms } from './src/screens/Owner';
 import { colors } from './src/theme';
 
 const Stack = createNativeStackNavigator<RootParams>();
@@ -88,6 +88,8 @@ function Root() {
           <>
             <Stack.Screen name="OwnerRequests" component={OwnerRequests} options={{ animation: 'fade' }} />
             <Stack.Screen name="OwnerRooms" component={OwnerRooms} options={{ animation: 'fade' }} />
+            <Stack.Screen name="OwnerHostel" component={OwnerHostel} />
+            <Stack.Screen name="OwnerRoomEdit" component={OwnerRoomEdit} />
             <Stack.Screen name="Settings" component={Settings} options={{ animation: 'fade' }} />
           </>
         ) : needsName ? (

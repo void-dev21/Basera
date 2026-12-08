@@ -405,6 +405,29 @@ $$;
 revoke execute on function public.expire_holds() from public, anon, authenticated;
 revoke execute on function public.notify(uuid, text, text, text) from public, anon, authenticated;
 
+-- ---------------------------------------------------------------- grants
+-- Newer Supabase projects do not auto-grant new tables to the API roles, so do it explicitly.
+-- Row level security (above) still decides which rows each user can see.
+
+grant usage on schema public to anon, authenticated;
+
+grant select on public.profiles, public.hostels, public.rooms, public.beds,
+                public.holds, public.hold_beds, public.notifications,
+                public.room_availability to authenticated;
+grant select, insert, update, delete on public.alerts to authenticated;
+grant update (full_name, sleeps, study, smoking, push_token,
+              notify_hold_expiry, notify_new_beds, notify_group_invites)
+  on public.profiles to authenticated;
+
+grant execute on function public.my_role() to authenticated;
+grant execute on function public.owns_room(uuid) to authenticated;
+grant execute on function public.request_beds(uuid, int, text[]) to authenticated;
+grant execute on function public.release_hold(uuid) to authenticated;
+grant execute on function public.book_visit(uuid, text) to authenticated;
+grant execute on function public.confirm_move_in(uuid) to authenticated;
+grant execute on function public.respond_to_request(uuid, boolean) to authenticated;
+grant execute on function public.owner_set_free(uuid, int) to authenticated;
+
 -- ---------------------------------------------------------------- realtime + schedule
 
 alter publication supabase_realtime add table public.holds;

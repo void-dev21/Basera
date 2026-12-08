@@ -5,6 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Icon } from '../components/Icon';
 import { Button, Txt } from '../components/ui';
 import { Hold, SearchParams, defaultSearch } from '../data';
+import { SLOW_AFTER_MS, useNetwork } from '../lib/network';
 import * as api from '../lib/api';
 import { Notif, Profile } from '../lib/api';
 import { registerForPush } from '../lib/push';
@@ -147,6 +148,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppCtx.Provider value={value}>
       {children}
+      <NetworkBanner />
       <ToastHost message={message} onDone={() => setMessage(null)} />
       <Modal transparent visible={releasing !== null} animationType="fade" onRequestClose={() => setReleasing(null)}>
         <Pressable
@@ -211,5 +213,61 @@ function ToastHost({ message, onDone }: { message: string | null; onDone: () => 
         <Txt variant="label" style={{ flex: 1 }}>{shown}</Txt>
       </View>
     </Animated.View>
+  );
+}
+
+// Thin progress bar while requests run, plus a notice when the connection is slow or down.
+function NetworkBanner() {
+  const { pending, offline, oldestStart } = useNetwork();
+  const insets = useSafeAreaInsets();
+  const [, tick] = useState(0);
+  const x = useRef(new Animated.Value(0)).current;
+
+  // Re-render while something is pending so "slow" can appear after SLOW_AFTER_MS.
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(t);
+  }, [pending]);
+
+  useEffect(() => {
+    if (!pending) return;
+    x.setValue(0);
+    const a = Animated.loop(Animated.timing(x, { toValue: 1, duration: 1100, useNativeDriver: true }));
+    a.start();
+    return () => a.stop();
+  }, [pending, x]);
+
+  const waited = pending && oldestStart ? Date.now() - oldestStart : 0;
+  const slow = waited > SLOW_AFTER_MS;
+  const text = offline ? 'No internet connection. Retrying when you try again.' : slow ? 'Slow connection. Still working, please wait…' : null;
+  const showBar = pending > 0 && waited > 400;
+
+  return (
+    <>
+      {showBar && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, backgroundColor: colors.divider, overflow: 'hidden' }}>
+          <Animated.View
+            style={{
+              width: '40%',
+              height: 3,
+              backgroundColor: colors.teal,
+              transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-160, 420] }) }],
+            }}
+          />
+        </View>
+      )}
+      {text && (
+        <View
+          pointerEvents="none"
+          accessibilityLiveRegion="polite"
+          style={{ position: 'absolute', left: 24, right: 24, bottom: insets.bottom + 96, alignItems: 'center' }}
+        >
+          <View style={{ backgroundColor: colors.ink, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 10 }}>
+            <Txt variant="bodySm" color={colors.white} style={{ textAlign: 'center' }}>{text}</Txt>
+          </View>
+        </View>
+      )}
+    </>
   );
 }

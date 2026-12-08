@@ -41,9 +41,14 @@ export function friendlyError(e: unknown): string {
     not_found: 'We could not find that.',
     invalid_count: 'That number of beds is not valid.',
     students_only: 'Only student accounts can request beds.',
+    owners_only: 'Only hostel owner accounts can do that.',
+    invalid_input: 'Please check the details you entered.',
+    cannot_remove_beds: 'Those beds are held or occupied right now, so they cannot be removed.',
+    room_has_holds: 'This room has active requests or holds. Answer or wait for them first.',
   };
   for (const k of Object.keys(map)) if (msg.includes(k)) return map[k];
   if (/Only FAST/i.test(msg)) return 'Use your FAST email ending in @nu.edu.pk.';
+  if (msg.includes('request_timeout')) return 'This is taking too long. Check your internet and try again.';
   if (/network|fetch/i.test(msg)) return 'No connection. Check your internet and try again.';
   return msg;
 }
@@ -54,8 +59,11 @@ const must = <T,>(r: { data: T | null; error: { message: string } | null }): T =
 };
 
 /* ---------- auth ---------- */
-export async function sendOtp(email: string) {
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+export async function sendOtp(email: string, asOwner = false) {
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, data: asOwner ? { account_type: 'owner' } : undefined },
+  });
   if (error) throw new Error(error.message);
 }
 
@@ -72,8 +80,10 @@ export async function fetchProfile(id: string): Promise<Profile> {
 }
 
 export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id' | 'email' | 'role' | 'roll_no'>> & { push_token?: string | null }) {
-  const { error } = await supabase.from('profiles').update(patch).eq('id', id);
+  const { data, error } = await supabase.from('profiles').update(patch).eq('id', id).select('id');
   if (error) throw new Error(error.message);
+  // RLS can make an update succeed while changing zero rows; treat that as a failure.
+  if (!data || data.length === 0) throw new Error('Could not save your profile: the database blocked the update (check the profiles policies and grants).');
 }
 
 /* ---------- rooms & matching input ---------- */
@@ -100,8 +110,8 @@ const HOLD_SELECT = 'id, room_id, status, bed_count, group_names, price_per_bed,
 const mapHold = (r: HoldRow): Hold => ({
   id: r.id,
   roomId: r.room_id,
-  hostel: r.rooms.hostels.name,
-  room: `Rm ${r.rooms.number}`,
+  hostel: r.rooms?.hostels?.name ?? 'Hostel',
+  room: `Rm ${r.rooms?.number ?? '?'}`,
   beds: r.bed_count,
   price: r.price_per_bed,
   status: r.status,
@@ -188,13 +198,68 @@ export async function respondToRequest(id: string, accept: boolean) {
   if (error) throw new Error(error.message);
 }
 
-export async function fetchOwnerRooms(email: string): Promise<RoomAvail[]> {
-  const hostels = must(await supabase.from('hostels').select('id').ilike('owner_email', email)) as { id: string }[];
-  if (!hostels.length) return [];
-  const rooms = must(
-    await supabase.from('room_availability').select('*').in('hostel_id', hostels.map((h) => h.id)).order('number'),
+export type Hostel = {
+  id: string;
+  name: string;
+  walk_minutes: number;
+  phone: string | null;
+  address: string | null;
+  verified: boolean;
+};
+
+// Owners have one hostel (v1). owner_email is stored lowercase by the database.
+export async function fetchMyHostel(email: string): Promise<Hostel | null> {
+  const { data, error } = await supabase
+    .from('hostels')
+    .select('id, name, walk_minutes, phone, address, verified')
+    .eq('owner_email', email.toLowerCase())
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as Hostel | null) ?? null;
+}
+
+export async function fetchOwnerRooms(hostelId: string): Promise<RoomAvail[]> {
+  return must(
+    await supabase.from('room_availability').select('*').eq('hostel_id', hostelId).order('number'),
   ) as RoomAvail[];
-  return rooms;
+}
+
+export async function saveHostel(v: { name: string; walk: number; phone: string; address: string }): Promise<string> {
+  const { data, error } = await supabase.rpc('owner_save_hostel', {
+    p_name: v.name,
+    p_walk: v.walk,
+    p_phone: v.phone,
+    p_address: v.address,
+  });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+export async function saveRoom(v: {
+  hostelId: string;
+  roomId: string | null;
+  number: string;
+  floor: number;
+  price: number;
+  facilities: string[];
+  beds: number;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc('owner_save_room', {
+    p_hostel: v.hostelId,
+    p_room: v.roomId,
+    p_number: v.number,
+    p_floor: v.floor,
+    p_price: v.price,
+    p_facilities: v.facilities,
+    p_beds: v.beds,
+  });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+export async function removeRoom(roomId: string) {
+  const { error } = await supabase.rpc('owner_remove_room', { p_room: roomId });
+  if (error) throw new Error(error.message);
 }
 
 export async function ownerSetFree(roomId: string, free: number) {

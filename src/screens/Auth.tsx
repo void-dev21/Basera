@@ -14,19 +14,20 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
   const { email, setEmail } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asOwner, setAsOwner] = useState(false);
 
   const submit = async () => {
     const e = email.trim().toLowerCase();
     // Students must use @nu.edu.pk. Hostel owners are approved separately, so only the
     // student domain is checked here and the server makes the final call.
     if (!e.includes('@')) {
-      setError('Enter your university email');
+      setError(asOwner ? 'Enter your email' : 'Enter your university email');
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await sendOtp(e);
+      await sendOtp(e, asOwner);
       setEmail(e);
       navigation.navigate('VerifyEmail');
     } catch (err) {
@@ -58,7 +59,7 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
               setEmail(t);
               setError(null);
             }}
-            placeholder="24p-0621@nu.edu.pk"
+            placeholder={asOwner ? 'you@example.com' : '24p-0621@nu.edu.pk'}
             placeholderTextColor={colors.secondary}
             keyboardType="email-address"
             autoCapitalize="none"
@@ -78,10 +79,26 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
           />
           {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
         </View>
-        <Button label={busy ? 'Sending code…' : 'Continue with university email'} disabled={busy} onPress={submit} style={{ width: '100%' }} />
+        <Button
+          label={busy ? 'Sending code…' : asOwner ? 'Continue as hostel owner' : 'Continue with university email'}
+          disabled={busy}
+          onPress={submit}
+          style={{ width: '100%' }}
+        />
+        <Button
+          label={asOwner ? 'I’m a student' : 'I own a hostel'}
+          variant="text"
+          height={44}
+          onPress={() => {
+            setAsOwner((v) => !v);
+            setError(null);
+          }}
+        />
       </View>
       <View style={{ paddingHorizontal: PAD, paddingBottom: PAD }}>
-        <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>FAST students only</Txt>
+        <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>
+          {asOwner ? 'Hostel owners list their rooms here' : 'FAST students only'}
+        </Txt>
       </View>
     </Screen>
   );
@@ -200,7 +217,7 @@ export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams
           accessibilityLabel="Your name"
           style={{ height: 56, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
         />
-        {error && <Txt variant="caption" color={colors.secondary}>{error}</Txt>}
+        {error && <Txt variant="bodySm" color={colors.ink}>{error}</Txt>}
       </View>
       <Footer>
         <Button label={busy ? 'Saving…' : 'Continue'} disabled={name.trim().length < 2 || busy} onPress={save} />

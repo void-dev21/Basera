@@ -1,4 +1,5 @@
 import { createNavigationContainerRef } from '@react-navigation/native';
+import type { RoomAvail } from '../lib/matching';
 
 export type RootParams = {
   Onboarding: undefined;
@@ -21,6 +22,8 @@ export type RootParams = {
   Settings: undefined;
   OwnerRequests: undefined;
   OwnerRooms: undefined;
+  OwnerHostel: undefined;
+  OwnerRoomEdit: { room?: RoomAvail; hostelId: string };
 };
 
 export const navRef = createNavigationContainerRef<RootParams>();

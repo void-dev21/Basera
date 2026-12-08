@@ -94,3 +94,35 @@ select u.id, lower(u.email),
 from auth.users u
 where not exists (select 1 from public.profiles p where p.id = u.id);
 ```
+
+**"permission denied for table ..."** – the API role was never granted access to the tables. Run the
+`grants` section at the bottom of `supabase/migrations/001_schema.sql` (everything under "-- grants").
+
+**Stuck on "Welcome to Basera" (Continue does nothing)** – the profile update is blocked. The screen now shows the
+database error. Check the update policy and column grants:
+```sql
+select policyname, cmd from pg_policies where tablename = 'profiles';
+select column_name from information_schema.column_privileges
+ where table_name = 'profiles' and grantee = 'authenticated' and privilege_type = 'UPDATE';
+```
+You should see `profiles_update_own` (UPDATE) and `full_name` among the columns.
+
+## Hostel owners
+
+Owners use the same app. On the first screen tap **I own a hostel**, enter any email, and sign in with the emailed code.
+
+1. Run `supabase/migrations/002_owner_system.sql` in the Supabase SQL editor (once, after 001).
+2. The owner taps **Set up hostel** (name, walk minutes), then **Add a room** (number, floor, price, beds, facilities).
+3. New hostels are hidden from students until you approve them:
+   `update public.hostels set verified = true where name = 'Their Hostel Name';`
+   (Emails already in `owner_allowlist` are approved automatically.)
+4. Owners answer requests on the Requests tab and keep free beds accurate on the Hostel tab.
+
+An existing account that signed in as a student can be converted:
+`update public.profiles set role = 'owner' where email = 'owner@example.com';` then log out and in.
+
+Sliders now use the native `@react-native-community/slider`; run `npm install` (or `npx expo install --fix`) and `npx expo start --clear`.
+
+## Connection feedback
+
+All Supabase requests go through `src/lib/network.ts`: a thin progress bar appears at the top of the screen while the app is waiting, a "Slow connection" notice appears after 4 seconds, a "No internet" notice appears when a request fails, and requests give up after 30 seconds with a clear message. Any button whose label ends in "…" (Saving…, Sending code…) shows a spinner and is disabled.

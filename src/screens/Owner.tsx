@@ -1,15 +1,15 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, Header, Screen, Txt, ownerTabs } from '../components/ui';
-import { timeLeft } from '../data';
-import { OwnerRequest, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, respondToRequest } from '../lib/api';
+import { ALL_FACILITIES, timeLeft } from '../data';
+import { Hostel, OwnerRequest, fetchMyHostel, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom } from '../lib/api';
 import { RoomAvail } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, radius } from '../theme';
+import { PAD, colors, fonts, radius } from '../theme';
 import { navigateTab, useRefreshing } from './Home';
 
 // Owner mode: a hostel owner answers bed requests and keeps vacancy up to date.
@@ -92,16 +92,22 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
 
 export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'OwnerRooms'>) {
   const { profile, toast } = useApp();
+  const [hostel, setHostel] = useState<Hostel | null>(null);
   const [rooms, setRooms] = useState<RoomAvail[] | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!profile) return;
     try {
-      setRooms(await fetchOwnerRooms(profile.email));
+      const h = await fetchMyHostel(profile.email);
+      setHostel(h);
+      setRooms(h ? await fetchOwnerRooms(h.id) : []);
     } catch (e) {
       toast(friendlyError(e));
       setRooms((v) => v ?? []);
+    } finally {
+      setLoaded(true);
     }
   }, [profile, toast]);
 
@@ -137,15 +143,44 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
 
   return (
     <Screen>
-      <Header title="Your rooms" home={false} />
+      <Header title="Your hostel" home={false} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} refreshControl={useRefreshing()}>
-        <Txt variant="bodySm" color={colors.secondary}>Keep free beds accurate. Students only see rooms with free beds, and a confirmed date builds trust.</Txt>
-        {rooms && rooms.length === 0 && <EmptyNote text="No rooms are linked to your email yet. Ask the Basera admin to add your hostel." />}
+        {loaded && !hostel && (
+          <Card style={{ gap: 8 }}>
+            <Txt variant="heading">Set up your hostel</Txt>
+            <Txt variant="bodySm" color={colors.secondary}>Add your hostel's name and walking distance from campus, then list your rooms and beds.</Txt>
+            <Button label="Set up hostel" onPress={() => navigation.navigate('OwnerHostel')} />
+          </Card>
+        )}
+
+        {hostel && (
+          <Card style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <Txt variant="heading" style={{ flex: 1 }}>{hostel.name}</Txt>
+              <Badge label={hostel.verified ? 'Live' : 'Pending approval'} />
+            </View>
+            <Txt variant="bodySm" color={colors.secondary}>{`${hostel.walk_minutes} min walk from campus`}</Txt>
+            {!hostel.verified && (
+              <Txt variant="caption" color={colors.secondary}>
+                Students cannot see your hostel until the Basera team approves it. You can add rooms in the meantime.
+              </Txt>
+            )}
+            <Button label="Edit hostel details" variant="secondary" height={48} onPress={() => navigation.navigate('OwnerHostel')} />
+          </Card>
+        )}
+
+        {hostel && (
+          <>
+            <Button label="Add a room" onPress={() => navigation.navigate('OwnerRoomEdit', { hostelId: hostel.id })} />
+            {rooms && rooms.length === 0 && <EmptyNote text="No rooms yet. Add your first room above." />}
+          </>
+        )}
+
         {(rooms ?? []).map((r) => {
           const heldOrBusy = r.total_beds - r.free_beds; // includes held + occupied
           return (
             <Card key={r.room_id} style={{ gap: 8 }}>
-              <Txt variant="action">{`${r.hostel_name}, Room ${r.number}`}</Txt>
+              <Txt variant="action">{`Room ${r.number}`}</Txt>
               <Txt variant="bodySm" color={colors.secondary}>{`Floor ${r.floor} · Rs ${r.price_per_bed.toLocaleString('en-US')} per bed`}</Txt>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
                 <View style={{ flex: 1 }}>
@@ -157,12 +192,207 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
                 {step('minus', () => setFree(r, r.free_beds - 1), busy === r.room_id || r.free_beds === 0, 'Fewer free beds')}
                 {step('plus', () => setFree(r, r.free_beds + 1), busy === r.room_id || heldOrBusy === 0, 'More free beds')}
               </View>
-              <Button label="Confirm vacancy is up to date" variant="secondary" height={48} disabled={busy === r.room_id} onPress={() => setFree(r, r.free_beds)} />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button label="Confirm vacancy" variant="secondary" height={48} style={{ flex: 1 }} disabled={busy === r.room_id} onPress={() => setFree(r, r.free_beds)} />
+                <Button label="Edit room" variant="secondary" height={48} style={{ flex: 1 }} onPress={() => hostel && navigation.navigate('OwnerRoomEdit', { room: r, hostelId: hostel.id })} />
+              </View>
             </Card>
           );
         })}
       </ScrollView>
       <BottomNav active="OwnerRooms" items={ownerTabs} onNavigate={(k) => navigateTab(navigation as never, k)} />
+    </Screen>
+  );
+}
+
+function Field({ label, value, onChange, placeholder, keyboardType, multiline }: {
+  label: string;
+  value: string;
+  onChange: (t: string) => void;
+  placeholder?: string;
+  keyboardType?: 'default' | 'number-pad' | 'phone-pad';
+  multiline?: boolean;
+}) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Txt variant="label">{label}</Txt>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor={colors.secondary}
+        keyboardType={keyboardType ?? 'default'}
+        multiline={multiline}
+        accessibilityLabel={label}
+        style={{
+          minHeight: 52,
+          borderRadius: radius.card,
+          borderWidth: 1,
+          borderColor: colors.divider,
+          backgroundColor: colors.white,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          fontFamily: fonts.regular,
+          fontSize: 16,
+          color: colors.ink,
+        }}
+      />
+    </View>
+  );
+}
+
+const digits = (t: string) => t.replace(/[^0-9]/g, '');
+
+export function OwnerHostel({ navigation }: NativeStackScreenProps<RootParams, 'OwnerHostel'>) {
+  const { profile, toast } = useApp();
+  const [name, setName] = useState('');
+  const [walk, setWalk] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      (async () => {
+        try {
+          const h = profile ? await fetchMyHostel(profile.email) : null;
+          if (alive && h) {
+            setName(h.name);
+            setWalk(String(h.walk_minutes));
+            setPhone(h.phone ?? '');
+            setAddress(h.address ?? '');
+          }
+        } catch (e) {
+          toast(friendlyError(e));
+        } finally {
+          if (alive) setReady(true);
+        }
+      })();
+      return () => {
+        alive = false;
+      };
+    }, [profile, toast]),
+  );
+
+  const save = async () => {
+    const w = parseInt(walk, 10);
+    if (name.trim().length < 2) return toast('Enter your hostel name');
+    if (!w || w < 1 || w > 120) return toast('Enter the walking time in minutes (1–120)');
+    setSaving(true);
+    try {
+      await saveHostel({ name: name.trim(), walk: w, phone: phone.trim(), address: address.trim() });
+      toast('Hostel saved');
+      navigation.goBack();
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <Header title="Hostel details" home={false} onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <Field label="Hostel name" value={name} onChange={setName} placeholder="Al-Noor Hostel" />
+        <Field label="Walk from campus (minutes)" value={walk} onChange={(t) => setWalk(digits(t))} placeholder="5" keyboardType="number-pad" />
+        <Field label="Phone (optional)" value={phone} onChange={setPhone} placeholder="03xx xxxxxxx" keyboardType="phone-pad" />
+        <Field label="Address (optional)" value={address} onChange={setAddress} placeholder="Street, area" multiline />
+        <Button label={saving ? 'Saving…' : 'Save hostel'} disabled={saving || !ready} onPress={save} />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<RootParams, 'OwnerRoomEdit'>) {
+  const { toast } = useApp();
+  const { room, hostelId } = route.params;
+  const [number, setNumber] = useState(room?.number ?? '');
+  const [floor, setFloor] = useState(room ? String(room.floor) : '');
+  const [price, setPrice] = useState(room ? String(room.price_per_bed) : '');
+  const [beds, setBeds] = useState(room?.total_beds ?? 2);
+  const [facs, setFacs] = useState<string[]>((room?.facilities as string[] | undefined) ?? []);
+  const [saving, setSaving] = useState(false);
+
+  const toggle = (f: string) => setFacs((v) => (v.includes(f) ? v.filter((x) => x !== f) : [...v, f]));
+
+  const save = async () => {
+    const p = parseInt(price, 10);
+    const fl = parseInt(floor || '0', 10);
+    if (!number.trim()) return toast('Enter the room number');
+    if (!p || p < 500) return toast('Enter the price per bed (at least Rs 500)');
+    setSaving(true);
+    try {
+      await saveRoom({ hostelId, roomId: room?.room_id ?? null, number: number.trim(), floor: fl, price: p, facilities: facs, beds });
+      toast(room ? 'Room updated' : 'Room added');
+      navigation.goBack();
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!room) return;
+    setSaving(true);
+    try {
+      await removeRoom(room.room_id);
+      toast('Room removed');
+      navigation.goBack();
+    } catch (e) {
+      toast(friendlyError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <Header title={room ? `Edit room ${room.number}` : 'Add a room'} home={false} onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <Field label="Room number" value={number} onChange={setNumber} placeholder="12" />
+        <Field label="Floor (0 = ground)" value={floor} onChange={(t) => setFloor(digits(t))} placeholder="1" keyboardType="number-pad" />
+        <Field label="Price per bed (Rs / month)" value={price} onChange={(t) => setPrice(digits(t))} placeholder="9000" keyboardType="number-pad" />
+        <View style={{ gap: 4 }}>
+          <Txt variant="label">Number of beds</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Fewer beds" disabled={beds <= 1} onPress={() => setBeds((b) => Math.max(1, b - 1))}
+              style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', opacity: beds <= 1 ? 0.4 : 1 }}>
+              <Icon name="minus" />
+            </Pressable>
+            <Txt variant="heading">{String(beds)}</Txt>
+            <Pressable accessibilityRole="button" accessibilityLabel="More beds" disabled={beds >= 12} onPress={() => setBeds((b) => Math.min(12, b + 1))}
+              style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', opacity: beds >= 12 ? 0.4 : 1 }}>
+              <Icon name="plus" />
+            </Pressable>
+          </View>
+          {room && <Txt variant="caption" color={colors.secondary}>Only free beds can be removed.</Txt>}
+        </View>
+        <View style={{ gap: 8 }}>
+          <Txt variant="label">Facilities</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {ALL_FACILITIES.map((f) => {
+              const on = facs.includes(f);
+              return (
+                <Pressable
+                  key={f}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => toggle(f)}
+                  style={{ height: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.teal : colors.divider, backgroundColor: on ? colors.teal : colors.white, justifyContent: 'center' }}
+                >
+                  <Txt variant="label" color={on ? colors.white : colors.ink}>{f}</Txt>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <Button label={saving ? 'Saving…' : 'Save room'} disabled={saving} onPress={save} />
+        {room && <Button label="Remove this room" variant="text" disabled={saving} onPress={remove} />}
+      </ScrollView>
     </Screen>
   );
 }

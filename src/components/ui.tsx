@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import RNSlider from '@react-native-community/slider';
 import {
+  ActivityIndicator,
   Animated,
-  GestureResponderEvent,
-  LayoutChangeEvent,
-  PanResponder,
   Pressable,
   StyleProp,
   Text,
@@ -36,6 +35,7 @@ export function Button({
   style,
   height = 56,
   width,
+  loading,
 }: {
   label: string;
   onPress?: () => void;
@@ -44,7 +44,9 @@ export function Button({
   style?: StyleProp<ViewStyle>;
   height?: number;
   width?: number;
+  loading?: boolean;
 }) {
+  const isLoading = loading ?? /(…|\.\.\.)$/.test(label);
   const bg = disabled ? colors.divider : variant === 'primary' ? colors.teal : variant === 'secondary' ? colors.white : 'transparent';
   const fg = disabled ? colors.secondary : variant === 'primary' ? colors.white : colors.teal;
   return (
@@ -68,9 +70,12 @@ export function Button({
         style,
       ]}
     >
-      <Txt variant="action" color={fg}>
-        {label}
-      </Txt>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {isLoading && <ActivityIndicator size="small" color={fg} />}
+        <Txt variant="action" color={fg}>
+          {label}
+        </Txt>
+      </View>
     </Pressable>
   );
 }
@@ -270,6 +275,7 @@ export function Segmented({
 }
 
 /* ---------- Slider (value 0..1) ---------- */
+// Native slider: smoother and more reliable than a hand-rolled gesture handler inside a ScrollView.
 export function Slider({
   value,
   onChange,
@@ -279,69 +285,18 @@ export function Slider({
   onChange: (v: number) => void;
   label: string;
 }) {
-  const [width, setWidth] = useState(0);
-  const trackRef = useRef<View>(null);
-  const left = useRef(0);
-  const widthRef = useRef(0);
-  const cb = useRef(onChange);
-  cb.current = onChange;
-
-  const setFrom = (e: GestureResponderEvent) => {
-    if (!widthRef.current) return;
-    const v = (e.nativeEvent.pageX - left.current) / widthRef.current;
-    cb.current(Math.min(1, Math.max(0, v)));
-  };
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (e) => {
-        trackRef.current?.measureInWindow((x) => {
-          left.current = x;
-          setFrom(e);
-        });
-      },
-      onPanResponderMove: setFrom,
-    }),
-  ).current;
-
-  const onLayout = (e: LayoutChangeEvent) => {
-    widthRef.current = e.nativeEvent.layout.width;
-    setWidth(e.nativeEvent.layout.width);
-  };
-  const x = value * width;
   return (
-    <View
-      ref={trackRef}
-      onLayout={onLayout}
-      accessibilityRole="adjustable"
+    <RNSlider
+      style={{ height: 40, marginHorizontal: -2 }}
+      minimumValue={0}
+      maximumValue={1}
+      value={Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))}
+      onValueChange={onChange}
+      minimumTrackTintColor={colors.teal}
+      maximumTrackTintColor={colors.divider}
+      thumbTintColor={colors.teal}
       accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={(e) =>
-        onChange(Math.min(1, Math.max(0, value + (e.nativeEvent.actionName === 'increment' ? 0.05 : -0.05))))
-      }
-      style={{ height: 24, justifyContent: 'center' }}
-      {...pan.panHandlers}
-    >
-      <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.divider }} />
-      <View style={{ position: 'absolute', left: 0, width: x, height: 4, borderRadius: 2, backgroundColor: colors.teal }} />
-      <View
-        style={{
-          position: 'absolute',
-          left: Math.max(0, x - 10),
-          top: 2,
-          width: 20,
-          height: 20,
-          borderRadius: 10,
-          backgroundColor: colors.white,
-          borderWidth: 2,
-          borderColor: colors.teal,
-        }}
-      />
-    </View>
+    />
   );
 }
 
