@@ -47,6 +47,8 @@ export function friendlyError(e: unknown): string {
     room_has_holds: 'This room has active requests or holds. Answer or wait for them first.',
   };
   for (const k of Object.keys(map)) if (msg.includes(k)) return map[k];
+  if (/rate limit|too many requests|after \d+ seconds/i.test(msg)) return 'Too many codes requested. Wait a few minutes, then try again.';
+  if (/error sending|sending .*email|smtp/i.test(msg)) return `The code email could not be sent (${msg}). Check the SMTP settings in Supabase.`;
   if (/Only FAST/i.test(msg)) return 'Use your FAST email ending in @nu.edu.pk.';
   if (msg.includes('request_timeout')) return 'This is taking too long. Check your internet and try again.';
   if (/network|fetch/i.test(msg)) return 'No connection. Check your internet and try again.';
