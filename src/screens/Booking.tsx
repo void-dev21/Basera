@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ErrorAlert, Icon, SuccessTick } from '../components/Icon';
-import { Badge, Button, Card, Footer, Header, Screen, Txt } from '../components/ui';
+import { Badge, Button, Card, Dialog, Footer, Header, Input, Screen, Txt } from '../components/ui';
 import { VISIT_DAYS, VISIT_TIMES, rent, sleepLabel, timeLeft, visitDate } from '../data';
 import { bookVisit, confirmMoveIn, fetchHoldOwnerPhone, friendlyError, releaseHold, reportListing, requestBeds } from '../lib/api';
 import { RootParams, goHome } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, fonts, radius } from '../theme';
+import { PAD, colors, pill, radius, raised } from '../theme';
 import { searchCache } from './Search';
 
 export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootParams, 'RoomDetail'>) {
@@ -115,7 +115,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
           )}
         </View>
         <Txt variant="action">{`${rent(opt.price)} · ${opt.walk} min walk`}</Txt>
-        <View style={{ height: 208, borderRadius: radius.card, backgroundColor: colors.divider, overflow: 'hidden' }}>
+        <View style={{ height: 208, borderRadius: radius.card, backgroundColor: colors.sunken, overflow: 'hidden' }}>
           {primary?.photos?.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {primary.photos.map((u) => (
@@ -164,7 +164,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
             <View
               key={i}
               accessibilityLabel={`Bed ${i + 1} free`}
-              style={{ width: '23%', flexGrow: 1, height: 88, borderRadius: radius.card, borderWidth: 1, borderColor: colors.bedBorder, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', gap: 8 }}
+              style={{ width: '23%', flexGrow: 1, height: 88, borderRadius: radius.card, ...raised, alignItems: 'center', justifyContent: 'center', gap: 8 }}
             >
               <Icon name="check" />
               <Txt variant="label" color={colors.teal}>Free</Txt>
@@ -210,27 +210,21 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
         <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>{`Vacancy ${opt.confirmed.toLowerCase()}`}</Txt>
         <Button label={busy ? 'Requesting…' : 'Request beds'} disabled={busy} onPress={request} />
       </Footer>
-      <Modal transparent visible={reporting} animationType="fade" onRequestClose={() => setReporting(false)}>
-        <Pressable onPress={() => setReporting(false)} style={{ flex: 1, backgroundColor: 'rgba(30,42,40,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <Pressable style={{ width: '100%', maxWidth: 342, backgroundColor: colors.white, borderRadius: radius.card, padding: 24, gap: 16 }}>
+        <Dialog visible={reporting} onClose={() => setReporting(false)}>
             <Txt variant="heading">Report this listing</Txt>
             <Txt variant="bodySm" color={colors.secondary}>Tell the Basera team what is wrong: wrong price, unsafe, fake listing…</Txt>
-            <TextInput
+            <Input
               value={reason}
               onChangeText={setReason}
               multiline
               placeholder="What is wrong?"
-              placeholderTextColor={colors.secondary}
               accessibilityLabel="Report reason"
-              style={{ minHeight: 96, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 12, fontFamily: fonts.regular, fontSize: 16, color: colors.ink, textAlignVertical: 'top' }}
             />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button label="Cancel" variant="secondary" style={{ flex: 1 }} onPress={() => setReporting(false)} />
               <Button label="Send report" style={{ flex: 1 }} onPress={submitReport} />
             </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        </Dialog>
     </Screen>
   );
 }
@@ -332,7 +326,7 @@ export function VisitSlot({ navigation, route }: NativeStackScreenProps<RootPara
       accessibilityRole="button"
       accessibilityState={{ selected: sel }}
       onPress={onPress}
-      style={{ flex: 1, height: 48, borderRadius: radius.pill, borderWidth: 1, borderColor: sel ? colors.teal : colors.divider, backgroundColor: sel ? colors.teal : colors.white, alignItems: 'center', justifyContent: 'center' }}
+      style={{ flex: 1, height: 48, borderRadius: radius.pill, ...pill(sel), alignItems: 'center', justifyContent: 'center' }}
     >
       <Txt variant="label" color={sel ? colors.white : colors.ink}>{label}</Txt>
     </Pressable>
@@ -428,17 +422,13 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
         </View>
         <View style={{ gap: 8 }}>
           <Txt variant="label">Notes for your group</Txt>
-          <View style={{ minHeight: 104, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 16 }}>
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-              placeholder="What should they know before moving in?"
-              placeholderTextColor={colors.secondary}
-              accessibilityLabel="Notes for your group"
-              style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 72, textAlignVertical: 'top' }}
-            />
-          </View>
+          <Input
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            placeholder="What should they know before moving in?"
+            accessibilityLabel="Notes for your group"
+          />
         </View>
       </ScrollView>
       <Footer>

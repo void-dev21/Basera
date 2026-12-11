@@ -175,3 +175,10 @@ Run `006_block_students.sql` after 005. Owners get a **Block this student** butt
 stops new requests to that hostel (the student sees "This hostel is not accepting requests from you").
 Blocked students are listed at the bottom of the Requests screen with an **Unblock** button. A block applies
 to the hostel the request was for, not to all of an owner's hostels.
+
+## Visual design (Soft UI)
+
+The app uses a Soft UI look: raised white cards and controls with restrained shadows, recessed input fields,
+teal for action and selection, amber only for urgency. All tokens (`shadow`, `raised`, `sunken`, `radius`) live
+in `src/theme.ts`; shared pieces (`Button`, `Card`, `Chip`, `Input`, `Dialog`, `Avatar`, `EmptyNote`, `BottomNav`)
+live in `src/components/ui.tsx`. See `DESIGN.md` for the rules.

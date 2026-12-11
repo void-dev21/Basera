@@ -3,9 +3,12 @@ import RNSlider from '@react-native-community/slider';
 import {
   ActivityIndicator,
   Animated,
+  Modal,
   Pressable,
   StyleProp,
   Text,
+  TextInput,
+  TextInputProps,
   TextProps,
   TextStyle,
   View,
@@ -13,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, IconName } from './Icon';
-import { PAD, colors, radius, type } from '../theme';
+import { PAD, colors, fonts, pill, radius, raised, shadow, sunken, type } from '../theme';
 import { goHome } from '../navigation/ref';
 
 /* ---------- Text ---------- */
@@ -27,6 +30,7 @@ export function Txt({
 }
 
 /* ---------- Button ---------- */
+// primary: teal, lifted. secondary: soft teal. text: flat. Pressing sinks the button slightly.
 export function Button({
   label,
   onPress,
@@ -47,7 +51,7 @@ export function Button({
   loading?: boolean;
 }) {
   const isLoading = loading ?? /(…|\.\.\.)$/.test(label);
-  const bg = disabled ? colors.divider : variant === 'primary' ? colors.teal : variant === 'secondary' ? colors.white : 'transparent';
+  const bg = disabled ? colors.sunken : variant === 'primary' ? colors.teal : variant === 'secondary' ? colors.tint : 'transparent';
   const fg = disabled ? colors.secondary : variant === 'primary' ? colors.white : colors.teal;
   return (
     <Pressable
@@ -57,16 +61,17 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         {
-          minHeight: height,
+          minHeight: Math.max(48, height),
           width,
           borderRadius: radius.pill,
           backgroundColor: bg,
-          borderWidth: variant === 'secondary' && !disabled ? 1 : 0,
-          borderColor: colors.teal,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: pressed ? 0.85 : 1,
+          paddingHorizontal: 20,
         },
+        !disabled && variant === 'primary' ? (pressed ? shadow.press : shadow.lift) : null,
+        !disabled && variant === 'secondary' ? (pressed ? null : shadow.soft) : null,
+        pressed && !disabled ? { transform: [{ scale: 0.98 }], opacity: 0.92 } : null,
         style,
       ]}
     >
@@ -77,6 +82,86 @@ export function Button({
         </Txt>
       </View>
     </Pressable>
+  );
+}
+
+/* ---------- Input (recessed field with focus / error states) ---------- */
+export const Input = React.forwardRef<TextInput, TextInputProps & { error?: boolean }>(function Input(
+  { error, multiline, style, onFocus, onBlur, editable = true, ...rest },
+  ref,
+) {
+  const [focus, setFocus] = React.useState(false);
+  return (
+    <TextInput
+      ref={ref}
+      multiline={multiline}
+      editable={editable}
+      placeholderTextColor={colors.secondary}
+      onFocus={(e) => {
+        setFocus(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocus(false);
+        onBlur?.(e);
+      }}
+      style={[
+        sunken,
+        {
+          minHeight: multiline ? 104 : 56,
+          borderRadius: radius.card,
+          paddingHorizontal: 16,
+          paddingVertical: multiline ? 14 : 12,
+          fontFamily: fonts.regular,
+          fontSize: 16,
+          color: colors.ink,
+          textAlignVertical: multiline ? 'top' : 'center',
+          opacity: editable ? 1 : 0.6,
+        },
+        focus && { borderColor: colors.teal, borderTopColor: colors.teal, backgroundColor: colors.white },
+        error && { borderColor: colors.amber, borderTopColor: colors.amber },
+        style,
+      ]}
+      {...rest}
+    />
+  );
+});
+
+/* ---------- Dialog (centered modal used for confirmations and short forms) ---------- */
+export function Dialog({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+      <Pressable
+        accessibilityLabel="Close dialog"
+        onPress={onClose}
+        style={{ flex: 1, backgroundColor: 'rgba(30,42,40,0.4)', alignItems: 'center', justifyContent: 'center', padding: PAD }}
+      >
+        <Pressable
+          accessibilityViewIsModal
+          style={[{ width: '100%', maxWidth: 360, backgroundColor: colors.bg, borderRadius: 24, padding: PAD, gap: 16 }, shadow.lift]}
+        >
+          {children}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+/* ---------- Avatar (initials in a soft teal disc) ---------- */
+export function Avatar({ name, size = 56 }: { name?: string | null; size?: number }) {
+  const initials = (name ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+  return (
+    <View
+      accessibilityLabel={name ? `${name}'s avatar` : 'Avatar'}
+      style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }, shadow.soft]}
+    >
+      {initials ? <Txt variant={size >= 56 ? 'heading' : 'label'} color={colors.teal}>{initials}</Txt> : <Icon name="user" color={colors.teal} />}
+    </View>
   );
 }
 
@@ -111,9 +196,9 @@ export function IconButton({
         width: 48,
         height: 48,
         borderRadius: round ? 24 : radius.card,
-        backgroundColor: bg ?? 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
+        ...(bg ? { backgroundColor: bg } : raised),
       }}
     >
       <Icon name={icon} />
@@ -148,27 +233,33 @@ export function Footer({ children }: { children: React.ReactNode }) {
   return <View style={{ paddingHorizontal: PAD, paddingBottom: PAD, gap: 8 }}>{children}</View>;
 }
 
+// Raised white surface. Pass borderColor only to call attention to one card (e.g. the best match).
 export const Card = ({
   children,
   style,
   onPress,
-  borderColor = colors.divider,
+  borderColor,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
   borderColor?: string;
 }) => {
+  const highlighted = !!borderColor && borderColor !== colors.divider;
   const base: ViewStyle = {
     backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor,
     borderRadius: radius.card,
     padding: 16,
+    ...shadow.soft,
+    ...(highlighted ? { borderWidth: 1.5, borderColor } : null),
   };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, style, { opacity: pressed ? 0.9 : 1 }]}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [base, style, pressed ? { ...shadow.press, transform: [{ scale: 0.99 }] } : null]}
+    >
       {children}
     </Pressable>
   );
@@ -177,7 +268,7 @@ export const Card = ({
 /* ---------- Badge / Chip / Segmented ---------- */
 // Amber is reserved for time pressure (hold/expiry). Everything else uses teal or neutral.
 export function Badge({ label, style, tone = 'amber' }: { label: string; style?: StyleProp<ViewStyle>; tone?: 'amber' | 'teal' | 'neutral' }) {
-  const bg = tone === 'teal' ? colors.tint : tone === 'neutral' ? colors.divider : colors.amber;
+  const bg = tone === 'teal' ? colors.tint : tone === 'neutral' ? colors.sunken : colors.amber;
   const fg = tone === 'teal' ? colors.teal : tone === 'neutral' ? colors.secondary : colors.ink;
   return (
     <View
@@ -207,19 +298,20 @@ export function Chip({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={{
-        flex: 1,
-        minHeight: 48,
-        paddingVertical: 8,
-        borderRadius: radius.pill,
-        borderWidth: 1,
-        borderColor: selected ? colors.teal : colors.divider,
-        backgroundColor: selected ? colors.teal : colors.white,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-      }}
+      style={({ pressed }) => [
+        {
+          flex: 1,
+          minHeight: 48,
+          paddingVertical: 8,
+          borderRadius: radius.pill,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+        },
+        pill(selected),
+        pressed ? { transform: [{ scale: 0.98 }] } : null,
+      ]}
     >
       <Txt variant="label" color={selected ? colors.white : colors.ink}>
         {label}
@@ -244,11 +336,11 @@ export function Segmented({
         width: 216,
         minHeight: 56,
         borderRadius: radius.pill,
-        backgroundColor: colors.divider,
+        backgroundColor: colors.sunken,
         flexDirection: 'row',
         alignItems: 'center',
         padding: 4,
-        gap: 8,
+        gap: 4,
       }}
     >
       {options.map((o) => {
@@ -263,9 +355,10 @@ export function Segmented({
               flex: 1,
               minHeight: 48,
               borderRadius: radius.pill,
-              backgroundColor: sel ? colors.teal : colors.divider,
+              backgroundColor: sel ? colors.teal : 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
+              ...(sel ? shadow.soft : null),
             }}
           >
             <Txt variant="label" color={sel ? colors.white : colors.ink}>
@@ -301,7 +394,7 @@ export function Slider({
       value={v}
       onValueChange={onChange}
       minimumTrackTintColor={colors.teal}
-      maximumTrackTintColor={colors.divider}
+      maximumTrackTintColor={colors.sunkenEdge}
       thumbTintColor={colors.teal}
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100), text: valueText }}
@@ -337,7 +430,12 @@ export function BottomNav({
   badges?: Record<string, number>;
 }) {
   return (
-    <View style={{ height: 80, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 8 }}>
+    <View
+      style={[
+        { height: 80, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 8, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+        shadow.up,
+      ]}
+    >
       {items.map((t) => {
         const on = t.key === active;
         const c = on ? colors.teal : colors.secondary;
@@ -349,13 +447,13 @@ export function BottomNav({
             accessibilityState={{ selected: on }}
             accessibilityLabel={count > 0 ? `${t.label}, ${count} waiting` : t.label}
             onPress={() => onNavigate(t.key)}
-            style={{ flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 4 }}
+            style={{ flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 2 }}
           >
-            <View>
+            <View style={{ width: 56, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.tint : 'transparent' }}>
               <Icon name={t.icon} color={c} />
               {count > 0 && (
-                <View style={{ position: 'absolute', top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                  <Txt variant="captionMedium" color={colors.teal} style={{ fontSize: 11, lineHeight: 14 }}>{count > 9 ? '9+' : String(count)}</Txt>
+                <View style={{ position: 'absolute', top: -4, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                  <Txt variant="captionMedium" color={colors.white} style={{ fontSize: 12, lineHeight: 16 }}>{count > 9 ? '9+' : String(count)}</Txt>
                 </View>
               )}
             </View>
@@ -385,9 +483,18 @@ export function Skeleton() {
   return (
     <Animated.View style={{ opacity: o, gap: 16 }}>
       {[0, 1, 2].map((i) => (
-        <View key={i} style={{ height: 96, borderRadius: radius.card, backgroundColor: colors.divider }} />
+        <View key={i} style={{ height: 96, borderRadius: radius.card, backgroundColor: colors.sunken }} />
       ))}
     </Animated.View>
+  );
+}
+
+/* ---------- Empty note (short inline empty state) ---------- */
+export function EmptyNote({ text }: { text: string }) {
+  return (
+    <View style={[sunken, { borderRadius: radius.card, padding: 16 }]}>
+      <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>{text}</Txt>
+    </View>
   );
 }
 

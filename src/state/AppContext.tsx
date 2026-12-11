@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, View } from 'react-native';
+import { Animated, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { Icon } from '../components/Icon';
-import { Button, Txt } from '../components/ui';
+import { Button, Dialog, Txt } from '../components/ui';
 import { Hold, SearchParams, defaultSearch } from '../data';
 import { SLOW_AFTER_MS, useNetwork } from '../lib/network';
 import * as api from '../lib/api';
@@ -12,7 +12,7 @@ import { Notif, Profile } from '../lib/api';
 import { registerForPush } from '../lib/push';
 import { isConfigured, supabase } from '../lib/supabase';
 import { goHome } from '../navigation/ref';
-import { colors, radius } from '../theme';
+import { colors, radius, shadow } from '../theme';
 
 type Ctx = {
   ready: boolean;
@@ -211,23 +211,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       {children}
       <NetworkBanner />
       <ToastHost message={message} onDone={() => setMessage(null)} />
-      <Modal transparent visible={releasing !== null} animationType="fade" onRequestClose={() => setReleasing(null)}>
-        <Pressable
-          onPress={() => setReleasing(null)}
-          style={{ flex: 1, backgroundColor: 'rgba(30,42,40,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24 }}
-        >
-          <Pressable
-            accessibilityViewIsModal
-            style={{ width: '100%', maxWidth: 342, backgroundColor: colors.white, borderRadius: radius.card, padding: 24, gap: 16 }}
-          >
-            <Txt variant="heading">Release beds?</Txt>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Cancel" variant="secondary" onPress={() => setReleasing(null)} style={{ flex: 1 }} />
-              <Button label="Release" onPress={confirmRelease} style={{ flex: 1 }} />
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <Dialog visible={releasing !== null} onClose={() => setReleasing(null)}>
+        <Txt variant="heading">Release beds?</Txt>
+        <Txt variant="bodySm" color={colors.secondary}>The beds go back on the market for other students.</Txt>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button label="Cancel" variant="secondary" onPress={() => setReleasing(null)} style={{ flex: 1 }} />
+          <Button label="Release" onPress={confirmRelease} style={{ flex: 1 }} />
+        </View>
+      </Dialog>
     </AppCtx.Provider>
   );
 }
@@ -272,6 +263,7 @@ function ToastHost({ message, onDone }: { message: Toast | null; onDone: () => v
           minHeight: 56,
           borderRadius: radius.card,
           backgroundColor: isError ? colors.amber : colors.tint,
+          ...shadow.lift,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 8,

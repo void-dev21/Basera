@@ -9,7 +9,7 @@ import { roomOption } from '../lib/matching';
 import { RootParams, navigateTab } from '../navigation/ref';
 import { searchCache } from './Search';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, radius } from '../theme';
+import { PAD, colors, radius, sunken } from '../theme';
 
 export { navigateTab };
 
@@ -105,7 +105,7 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
 
         <Txt variant="heading">Your holds</Txt>
         {live.length === 0 ? (
-          <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, paddingVertical: 16 }}>
+          <View style={[sunken, { borderRadius: radius.card, paddingVertical: 16 }]}>
             <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>No active holds</Txt>
           </View>
         ) : (
@@ -132,7 +132,7 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
 
         <Txt variant="heading">Saved hostels</Txt>
         {saved.length === 0 ? (
-          <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, paddingVertical: 16 }}>
+          <View style={[sunken, { borderRadius: radius.card, paddingVertical: 16 }]}>
             <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>Tap the heart on a result to save it</Txt>
           </View>
         ) : (
@@ -157,7 +157,7 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
 
         <Txt variant="heading">Alerts</Txt>
         {notifications.length === 0 ? (
-          <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, paddingVertical: 16 }}>
+          <View style={[sunken, { borderRadius: radius.card, paddingVertical: 16 }]}>
             <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>No alerts yet</Txt>
           </View>
         ) : (

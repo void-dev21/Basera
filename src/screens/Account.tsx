@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
+import { Avatar, Badge, BottomNav, Button, Card, Chip, Footer, Header, Input, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
 import { expiredAgo, sleepLabel, timeLeft } from '../data';
 import { friendlyError, signOut, submitReview } from '../lib/api';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, fonts, radius } from '../theme';
+import { PAD, colors, radius, sunken } from '../theme';
 import { navigateTab, useRefreshing } from './Home';
 
 const PAST_LABEL: Record<string, string> = {
@@ -54,7 +54,7 @@ export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'
           );
         })}
         {past.map((h) => (
-          <View key={h.id} style={{ backgroundColor: colors.divider, borderRadius: radius.card, padding: 16, gap: 8 }}>
+          <View key={h.id} style={[sunken, { borderRadius: radius.card, padding: 16, gap: 8 }]}>
             <Txt variant="action" color={colors.secondary}>{`${PAST_LABEL[h.status] ?? 'Hold'} · ${h.hostel}, ${h.room}`}</Txt>
             <Txt variant="bodySm" color={colors.secondary}>
               {h.status === 'expired' && h.expiresAt ? expiredAgo(h.expiresAt, now) : new Date(h.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
@@ -119,9 +119,7 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
       <Header title="Profile" />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.tint, borderWidth: 1, borderColor: colors.teal, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="user" size={32} />
-          </View>
+          <Avatar name={profile?.full_name} />
           <View style={{ flex: 1, gap: 4 }}>
             <Txt variant="action">{profile?.full_name ?? 'Your name'}</Txt>
             <Txt variant="bodySm">{profile?.roll_no ?? profile?.email}</Txt>
@@ -244,17 +242,13 @@ export function Review({ navigation, route }: NativeStackScreenProps<RootParams,
             </Pressable>
           ))}
         </View>
-        <View style={{ minHeight: 120, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 16 }}>
-          <TextInput
-            value={comment}
-            onChangeText={setComment}
-            multiline
-            placeholder="What should other students know?"
-            placeholderTextColor={colors.secondary}
-            accessibilityLabel="Review comment"
-            style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 88, textAlignVertical: 'top' }}
-          />
-        </View>
+        <Input
+          value={comment}
+          onChangeText={setComment}
+          multiline
+          placeholder="What should other students know?"
+          accessibilityLabel="Review comment"
+        />
       </ScrollView>
       <Footer>
         <Button label={busy ? 'Sending…' : 'Submit review'} disabled={busy || stars < 1 || !hold} onPress={submit} />

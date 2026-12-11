@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
 import { EmptyArt, Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Screen, Skeleton, Slider, Txt } from '../components/ui';
+import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Input, Screen, Skeleton, Slider, Txt } from '../components/ui';
 import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, defaultSearch, rent } from '../data';
 import { GroupMember, createAlert, createGroup, fetchGroupMembers, fetchRooms, friendlyError, joinGroup } from '../lib/api';
 import { Option, RoomAvail, findOptions, roomOption } from '../lib/matching';
 import { RootParams, navigateTab } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, fonts, radius } from '../theme';
+import { PAD, colors, radius, raised, sunken } from '../theme';
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
@@ -39,7 +39,7 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: 48, height: 48, borderRadius: radius.card, ...raised, alignItems: 'center', justifyContent: 'center' }}
     >
       <Icon name={icon} />
     </Pressable>
@@ -62,7 +62,7 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
             <Txt variant="action" style={{ flex: 1 }}>Group size</Txt>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               {stepBtn('minus', () => setSearch({ groupSize: Math.max(2, search.groupSize - 1) }), 'Decrease group size')}
-              <View style={{ minWidth: 48, minHeight: 48, paddingHorizontal: 8, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ minWidth: 48, minHeight: 48, paddingHorizontal: 8, borderRadius: radius.card, ...raised, alignItems: 'center', justifyContent: 'center' }}>
                 <Txt variant="heading">{search.groupSize}</Txt>
               </View>
               {stepBtn('plus', () => setSearch({ groupSize: Math.min(6, search.groupSize + 1) }), 'Increase group size')}
@@ -264,7 +264,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
         <View style={{ gap: 8, marginTop: 8 }}>
           <Txt variant="bodySm">Share this code with your friends</Txt>
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-            <View style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, justifyContent: 'center', paddingHorizontal: 16 }}>
+            <View style={{ flex: 1, height: 48, borderRadius: radius.card, ...sunken, justifyContent: 'center', paddingHorizontal: 16 }}>
               <Txt variant="bodySm">
                 {group ? `Basera group ${group.code}` : codeFailed ? 'Could not create a code' : 'Creating your code…'}
               </Txt>
@@ -310,15 +310,14 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
         ))}
         {joined.length + typed.length < others && (
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-            <TextInput
+            <Input
               value={draft}
               onChangeText={setDraft}
               onSubmitEditing={add}
               placeholder="Friend's name"
-              placeholderTextColor={colors.secondary}
               maxLength={40}
               accessibilityLabel="Friend's name"
-              style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+              style={{ flex: 1, minHeight: 48 }}
             />
             <Button label="Add" variant="secondary" height={48} width={88} onPress={add} />
           </View>
@@ -326,15 +325,14 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
         <View style={{ gap: 8 }}>
           <Txt variant="bodySm">Have a group code?</Txt>
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
-            <TextInput
+            <Input
               value={joinCode}
               onChangeText={(t) => setJoinCode(t.replace(/\D/g, '').slice(0, 6))}
               placeholder="123456"
-              placeholderTextColor={colors.secondary}
               keyboardType="number-pad"
               maxLength={6}
               accessibilityLabel="Group code"
-              style={{ flex: 1, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+              style={{ flex: 1, minHeight: 48 }}
             />
             <Button label={joining ? 'Joining…' : 'Join'} variant="secondary" height={48} width={88} disabled={joining} onPress={join} />
           </View>

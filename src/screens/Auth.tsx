@@ -2,11 +2,11 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon, Logo } from '../components/Icon';
-import { Button, Footer, Header, Screen, Txt } from '../components/ui';
+import { Button, Footer, Header, Input, Screen, Txt } from '../components/ui';
 import { EMAIL_CODES_ENABLED } from '../config';
 import { friendlyError, passwordAuth, sendOtp, verifyOtp } from '../lib/api';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, fonts, radius } from '../theme';
+import { PAD, colors, radius, shadow, sunken } from '../theme';
 import { RootParams } from '../navigation/ref';
 
 export const OTP_LENGTH = 6; // must match "Email OTP Length" in Supabase (Auth > Providers > Email)
@@ -68,58 +68,36 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
           <Txt variant="body" style={{ textAlign: 'center' }}>See free beds, rent and facilities</Txt>
         </View>
         <View style={{ width: '100%', gap: 4 }}>
-          <TextInput
+          <Input
             value={email}
             onChangeText={(t) => {
               setEmail(t);
               setError(null);
             }}
             placeholder={asOwner ? 'you@example.com' : '24p-0621@nu.edu.pk'}
-            placeholderTextColor={colors.secondary}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
             accessibilityLabel="University email"
-            style={{
-              minHeight: 56,
-              borderRadius: radius.card,
-              borderWidth: 1,
-              borderColor: error ? colors.amber : colors.divider,
-              backgroundColor: colors.white,
-              paddingHorizontal: 16,
-              fontFamily: fonts.regular,
-              fontSize: 16,
-              color: colors.ink,
-            }}
+            error={!!error}
           />
           {!EMAIL_CODES_ENABLED && (
             <>
-              <TextInput
+              <Input
                 value={password}
                 onChangeText={(t) => {
                   setPassword(t);
                   setError(null);
                 }}
                 placeholder="Password"
-                placeholderTextColor={colors.secondary}
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="go"
                 onSubmitEditing={submit}
                 accessibilityLabel="Password"
-                style={{
-                  minHeight: 56,
-                  marginTop: 8,
-                  borderRadius: radius.card,
-                  borderWidth: 1,
-                  borderColor: error ? colors.amber : colors.divider,
-                  backgroundColor: colors.white,
-                  paddingHorizontal: 16,
-                  fontFamily: fonts.regular,
-                  fontSize: 16,
-                  color: colors.ink,
-                }}
+                error={!!error}
+                style={{ marginTop: 8 }}
               />
               <Txt variant="caption" color={colors.secondary} style={{ marginTop: 4 }}>
                 {asOwner
@@ -204,11 +182,11 @@ export function VerifyEmail({ navigation }: NativeStackScreenProps<RootParams, '
                   marginHorizontal: 2,
                   height: 56,
                   borderRadius: radius.card,
-                  borderWidth: i === code.length ? 2 : 1,
-                  borderColor: i === code.length ? colors.teal : colors.divider,
-                  backgroundColor: colors.white,
                   alignItems: 'center',
                   justifyContent: 'center',
+                  ...(i === code.length
+                    ? { backgroundColor: colors.white, borderWidth: 2, borderColor: colors.teal, ...shadow.soft }
+                    : sunken),
                 }}
               >
                 <Txt variant="heading">{code[i] ?? ''}</Txt>
@@ -268,17 +246,15 @@ export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams
         <Header title={editing ? 'Edit profile' : 'Welcome to Basera'} onBack={editing ? navigation.goBack : undefined} home={false} />
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
         <Txt variant="body">{editing ? 'Update the name shown to hostel owners and your group.' : 'What should we call you? Hostel owners see this name on your requests.'}</Txt>
-        <TextInput
+        <Input
           value={name}
           onChangeText={setName}
           placeholder="Your name"
-          placeholderTextColor={colors.secondary}
           autoCapitalize="words"
           maxLength={40}
           returnKeyType="go"
           onSubmitEditing={save}
           accessibilityLabel="Your name"
-          style={{ minHeight: 56, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
         />
         {error && <Txt variant="bodySm" color={colors.ink}>{error}</Txt>}
         </ScrollView>

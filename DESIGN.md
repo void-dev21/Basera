@@ -11,6 +11,8 @@ colors:
   divider: "#E3E5E3"
   amber: "#F2A23A"
   bed-border: "#B6D6CF"
+  sunken: "#EEE9DF"
+  sunken-edge: "#DDD6C8"
 typography:
   title:
     fontFamily: "Inter_700Bold"
@@ -53,8 +55,9 @@ typography:
     fontWeight: 500
     lineHeight: "16px"
 rounded:
-  card: "12px"
-  pill: "24px"
+  card: "18px"
+  pill: "28px"
+  small: "12px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -140,9 +143,9 @@ owner", "Best match" is teal, not amber). Its scarcity is what makes it read as 
 system refuses the two habits of hostel apps: glossy stock photography and badge glitter.
 
 **Key Characteristics:**
-- Cream ground, white cards, 1 px hairlines, zero shadow.
+- Soft UI: cream ground, white raised cards with a restrained ambient shadow, recessed (sunken) input fields, and no heavy borders.
 - One accent (deep teal) for structure and action; one alarm colour (amber) for time pressure.
-- Two radii only: 12 px for containers, fully round pills for anything you press.
+- Two radii: 18 px for containers, fully round pills (28 px) for anything you press.
 - 24 px page padding with a 16 px vertical rhythm; nothing sits closer than 8 px.
 - Inter at four weights, 28 px down to 12 px, sentence case, no letter-spacing games.
 - Fact-first cards: name, place, price per bed, walk time, free beds, one action.
@@ -247,44 +250,61 @@ none should be improvised.
 
 ## Elevation & Depth
 
-**There are no shadows.** Depth is entirely tonal: cream ground, white content, a 1 px `#E3E5E3`
-rule, and opacity for press feedback (0.85 on buttons, 0.9 on cards). Emphasis is a border, not a
-lift — the selected/best result card swaps its hairline for a 1 px teal border instead of gaining a
-shadow. Anything that needs to leave the page does it with a full cream background or a modal
-sheet, never a floating white card with a blur.
+Basera uses **Soft UI**: depth is gentle and realistic, never decorative. Shadows share one warm-ink
+colour (`#3B3A33`) and come in four levels, defined once in `src/theme.ts` (`shadow`). iOS uses the
+`shadow*` props; Android uses `elevation`.
+
+| Token | Use | iOS opacity / blur / offset |
+| --- | --- | --- |
+| `shadow.soft` | cards, raised controls, secondary buttons, avatars | 0.08 / 12 / 4 |
+| `shadow.lift` | primary buttons, selected chips, dialogs, toasts | 0.14 / 14 / 6 |
+| `shadow.press` | a primary button while it is pressed | 0.05 / 5 / 1 |
+| `shadow.up` | the bottom navigation bar (casts upward) | 0.07 / 12 / -4 |
+
+Two surface helpers sit on top of these:
+
+- `raised` — white, `shadow.soft`, no border. Stepper buttons, icon buttons, unselected chips, bed tiles.
+- `sunken` — `#EEE9DF` with a 1 px `#DDD6C8` edge and a slightly darker top edge, which reads as an inner
+  shadow. Inputs, empty-state notes, skeleton blocks, the segmented-control track.
+
+Pressed feedback: buttons scale to 0.98 and drop to `shadow.press`; cards scale to 0.99.
+The best-match result card is the one card allowed a border (1.5 px teal) on top of its shadow.
 
 ### Named Rules
 
-**The Hairline Rule.** One rule, one pixel, one colour: `#E3E5E3`. If a container needs to be
-distinguished, change the border colour to teal or change the fill; do not add a shadow, a second
-border, or a stroke inset.
+**The Restraint Rule.** Not everything floats. Page sections, list rows inside a card, text and
+headings sit flat on the cream ground. Only things you press, and the containers that hold content,
+are raised; only things you type into are sunken.
+
+**The One-Shadow Rule.** Use the `shadow` tokens. Never write a new shadow, a coloured glow, a
+gradient, or a blurred/glass surface in a screen file.
 
 ## Shapes
 
-Two radii and one exception. **12 px** (`radius.card`) for containers that hold content — cards,
+Two radii and one exception. **18 px** (`radius.card`) for containers that hold content — cards,
 inputs, OTP boxes, the +/- stepper buttons, the 96 px skeleton blocks, the photo thumbnail. **Fully
-round** (`radius.pill`, 24 px) for anything that is pressed or reads as a token — buttons, chips,
+round** (`radius.pill`, 28 px) for anything that is pressed or reads as a token — buttons, chips,
 badges, tab highlights, icon buttons (48 px circle), avatars. The one exception is the 22 px
 compare checkbox at 6 px radius: a nested control borrows a smaller radius so it does not look
 like a pill inside a pill.
 
 Every shape is closed and unclipped; nothing bleeds past the 24 px gutter, no card overlaps
-another, no image escapes its 12 px corner. Borders are always 1 px; the only 2 px stroke in the
-system is the active OTP box and the compare checkbox, because both are state, not structure.
+another, no image escapes its corner. Containers carry no border by default; the only strokes are the sunken edge on
+inputs, the 1.5 px teal best-match outline, and the 2 px active OTP box and compare checkbox (state, not structure).
 
 ## Components
 
 ### Buttons
 
-- **Shape:** full-width pill (24 px), 56 px tall by default; icon+label row centred with an 8 px gap.
-- **Primary:** Ledger Teal fill, Chalk text at `action` (16/600). One per screen, in the footer.
-- **Secondary:** Chalk fill, 1 px teal border, teal text — for the honest alternative ("Log out",
+- **Shape:** full-width pill (28 px), 56 px tall by default (never under 48 px); icon+label row centred with an 8 px gap.
+- **Primary:** Ledger Teal fill, Chalk text at `action` (16/600), `shadow.lift`. One per screen, in the footer.
+- **Secondary:** soft-teal (`#E6EFED`) fill, `shadow.soft`, teal text — for the honest alternative ("Log out",
   "Join", "I'm a student"). Never use it beside a primary at equal weight unless the screen is a
   genuine either/or.
 - **Text:** transparent fill on cream, teal text, 44 px tall, no border — for the escape hatch
   ("Skip for now", "Resend code", "I own a hostel"). Bottom of first-run screens only.
-- **Pressed:** opacity 0.85; the shape never moves. **Disabled:** Ruled Line fill with Faded Ink
-  text, no opacity change.
+- **Pressed:** scale 0.98, opacity 0.92, shadow drops to `shadow.press`. **Disabled:** sunken fill with
+  Faded Ink text and no shadow.
 - **Loading:** a 16 px ActivityIndicator in the button's text colour, left of the label, and the
   label itself ends in "…" ("Saving…", "Sending code…"). The button is disabled while loading;
   the UI test is that every label ending in an ellipsis is a running action.
@@ -293,8 +313,8 @@ system is the active OTP box and the compare checkbox, because both are state, n
 
 ### Chips
 
-- **Style:** equally wide in a row (`flex: 1`), 48 px tall, pill. Unselected: Chalk fill, hairline
-  border, Ink text at `label`. Selected: teal fill, Chalk text, plus a 16 px white check mark.
+- **Style:** equally wide in a row (`flex: 1`), 48 px tall, pill. Unselected: `raised` (white, soft
+  shadow, no border), Ink text at `label`. Selected: teal fill with `shadow.lift`, Chalk text, plus a 16 px white check mark.
 - **State:** the check is the non-colour signal — never drop it. Rows are at most three chips;
   facilities wrap into two rows of two and three, each row 8 px apart. Chips are toggles, not
   navigation: they never open a screen.
@@ -303,26 +323,34 @@ system is the active OTP box and the compare checkbox, because both are state, n
 
 ### Cards / Containers
 
-- **Corner Style:** 12 px, 1 px hairline border, Chalk fill, 16 px internal padding.
-- **Shadow Strategy:** none (see Elevation).
+- **Corner Style:** 18 px, Chalk fill, no border, 16 px internal padding.
+- **Shadow Strategy:** `shadow.soft` (see Elevation).
 - **Structure:** rows are flex with a 16 px gap; text stacks gap 4 px; the result card is
   168 px tall (192 px when it carries the Best-match badge) and always ends with a
   space-between row: reason on the left (`captionMedium`, teal), "Open →" on the right. The whole
   card is the target; nested targets (heart, compare, Visit) sit in 40–48 px hit areas and swallow
   their own press.
-- **Emphasis:** teal hairline for the best match or the selected item; nothing else changes.
+- **Emphasis:** a 1.5 px teal outline for the best match or the selected item; nothing else changes.
+
+### Dialogs, Avatar, Empty notes
+
+- **Dialog** (`Dialog` in `ui.tsx`): the one centred modal for confirmations and short forms. Cream surface,
+  24 px radius, `shadow.lift`, 24 px padding, a 40% ink scrim; tapping the scrim closes it.
+- **Avatar:** soft-teal disc with the person's initials (teal `heading`), `shadow.soft`.
+- **Empty note** (`EmptyNote`): a sunken box with one centred `bodySm` line.
 
 ### Inputs / Fields
 
-- **Style:** 56 px tall, 12 px radius, Chalk fill, 1 px hairline border, 16 px horizontal padding,
-  16 px regular Inter, placeholder in Faded Ink. One field per line with an 8 px gap.
-- **Focus:** no border change today — the caret and keyboard are the only signal. Accepted gap.
+- **Style:** the shared `Input` component: `sunken` surface, 56 px tall (104 px multiline), 18 px radius,
+  16 px horizontal padding, 16 px regular Inter, placeholder in Faded Ink. One field per line with an 8 px gap.
+- **Focus:** the field turns white with a teal border.
+- **Disabled:** 60% opacity and not editable.
 - **Error:** swap the border to Signal Amber and keep the field's text; the message is a 12 px
   caption under the field, in Faded Ink, so the copy must carry the meaning ("Enter your
   university email"), not the colour.
-- **OTP:** six 56 px boxes at 12 px radius, 2 px teal border on the next empty box, hidden input
+- **OTP:** six 56 px sunken boxes at 18 px radius; the next empty box is white, raised, with a 2 px teal border; hidden input
   overlaid on the row, digits set at `heading`.
-- **Steppers:** 48 px square, 12 px radius, hairline border, Chalk, a +/- icon, with the value in a
+- **Steppers:** 48 px square, 18 px radius, `raised`, a +/- icon, with the value in a
   matching 48 px box between them.
 
 ### Navigation
@@ -331,8 +359,8 @@ system is the active OTP box and the compare checkbox, because both are state, n
   bare elsewhere), an optional back button, then the screen title at `heading`; a trailing 48 px
   icon slot for one utility action (filter, profile). Home is present by default on task screens —
   the app is shallow and a stuck user must always get out.
-- **Bottom nav:** 80 px Chalk bar, 3–4 equal tabs, 64 px each, 24 px icon over a 12 px caption
-  (selected: medium weight, teal; otherwise regular, Faded Ink), 4 px between icon and label. Tabs
+- **Bottom nav:** 80 px Chalk bar with 24 px top corners and `shadow.up`, 3–4 equal tabs, 64 px each, 24 px icon
+  over a 12 px caption (selected: soft-teal pill behind the icon, medium weight, teal; otherwise regular, Faded Ink). Tabs
   switch root screens with a fade, not a slide. Top-level screens only — never inside a flow.
 - **Flow screens** (booking, detail, owner edit) hide the bottom bar and rely on Header + Footer.
 
@@ -354,7 +382,7 @@ ErrorAlert (88 px amber disc, ink exclamation), EmptyArt (128 × 72 teal magnifi
 calendar). Flat, two-colour, no gradients, no drop shadow, used centred on success/failure/empty
 screens only — never inline in a list.
 
-**Skeleton.** Three 96 px blocks in Ruled Line at 12 px radius, pulsing opacity 0.5 → 1 over 700 ms,
+**Skeleton.** Three 96 px sunken blocks at 18 px radius, pulsing opacity 0.5 → 1 over 700 ms,
 16 px apart, with a 14 px line under them ("Checking free beds with owners"). Search never shows a
 spinner on a blank page.
 
@@ -373,14 +401,14 @@ spinner on a blank page.
 
 ### Don't:
 
-- **Don't** add shadows, gradients, glows, glass, or blurred surfaces. Depth is a hairline.
+- **Don't** add gradients, glows, glass, or blurred surfaces, and don't invent shadows: use the `shadow` tokens.
+- **Don't** make every block a floating card; headings and plain text stay flat.
 - **Don't** introduce new colours, greys, or a dark theme; the six neutrals and two instruments are
   the whole palette.
 - **Don't** use amber for anything that is not time-critical or an error.
 - **Don't** put imagery — stock photos, icons, illustrations — inside list rows; a result card is
   text and one badge.
-- **Don't** add a third radius, a second border width, or round a card; pressable = pill,
-  container = 12 px.
+- **Don't** add a third radius; pressable = pill (28 px), container = 18 px.
 - **Don't** set text below 12 px, in uppercase, italic, or with letter-spacing.
 - **Don't** show a bare spinner on an empty screen; use the skeleton.
 - **Don't** promise payments, fees, or the Settings placeholders (Language, Units, About).

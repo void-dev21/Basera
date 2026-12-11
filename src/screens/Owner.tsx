@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Chip, Header, Screen, Txt, ownerTabs } from '../components/ui';
+import { Badge, BottomNav, Button, Card, Chip, EmptyNote, Header, Input, Screen, Txt, ownerTabs } from '../components/ui';
 import { ALL_FACILITIES, rent, timeLeft } from '../data';
 import { BlockedStudent, Hostel, OwnerRequest, blockStudent, fetchBlocked, fetchMyHostels, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, unblockStudent, uploadRoomPhoto } from '../lib/api';
 import { RoomAvail } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
-import { PAD, colors, fonts, radius } from '../theme';
+import { PAD, colors, pill, radius, raised, sunken } from '../theme';
 import { navigateTab, useRefreshing } from './Home';
 
 // Owner mode: a hostel owner answers bed requests and keeps vacancy up to date.
@@ -219,7 +219,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
+      style={{ width: 48, height: 48, borderRadius: radius.card, ...raised, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
     >
       <Icon name={icon} />
     </Pressable>
@@ -325,26 +325,13 @@ function Field({ label, value, onChange, placeholder, keyboardType, multiline }:
   return (
     <View style={{ gap: 4 }}>
       <Txt variant="label">{label}</Txt>
-      <TextInput
+      <Input
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={colors.secondary}
         keyboardType={keyboardType ?? 'default'}
         multiline={multiline}
         accessibilityLabel={label}
-        style={{
-          minHeight: 52,
-          borderRadius: radius.card,
-          borderWidth: 1,
-          borderColor: colors.divider,
-          backgroundColor: colors.white,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          fontFamily: fonts.regular,
-          fontSize: 16,
-          color: colors.ink,
-        }}
       />
     </View>
   );
@@ -518,12 +505,12 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
           <Txt variant="label">Number of beds</Txt>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Fewer beds" disabled={beds <= 1} onPress={() => setBeds((b) => Math.max(1, b - 1))}
-              style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', opacity: beds <= 1 ? 0.4 : 1 }}>
+              style={{ width: 48, height: 48, borderRadius: radius.card, ...raised, alignItems: 'center', justifyContent: 'center', opacity: beds <= 1 ? 0.4 : 1 }}>
               <Icon name="minus" />
             </Pressable>
             <Txt variant="heading">{String(beds)}</Txt>
             <Pressable accessibilityRole="button" accessibilityLabel="More beds" disabled={beds >= 12} onPress={() => setBeds((b) => Math.min(12, b + 1))}
-              style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', opacity: beds >= 12 ? 0.4 : 1 }}>
+              style={{ width: 48, height: 48, borderRadius: radius.card, ...raised, alignItems: 'center', justifyContent: 'center', opacity: beds >= 12 ? 0.4 : 1 }}>
               <Icon name="plus" />
             </Pressable>
           </View>
@@ -541,7 +528,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
                   accessibilityLabel={f}
                   accessibilityState={{ selected: on }}
                   onPress={() => toggle(f)}
-                  style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.teal : colors.divider, backgroundColor: on ? colors.teal : colors.white, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                  style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: radius.pill, ...pill(on), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 8 }}
                 >
                   <Txt variant="label" color={on ? colors.white : colors.ink}>{f}</Txt>
                   {on && <Icon name="check" size={16} color={colors.white} />}
@@ -574,7 +561,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
                 accessibilityLabel="Add photo"
                 onPress={addPhoto}
                 disabled={uploading}
-                style={{ width: 96, height: 72, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+                style={{ width: 96, height: 72, borderRadius: radius.card, ...sunken, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 4 }}
               >
                 <Icon name="plus" size={18} />
                 <Txt variant="caption" color={colors.secondary}>{uploading ? 'Adding…' : 'Add'}</Txt>
@@ -589,10 +576,3 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
   );
 }
 
-function EmptyNote({ text }: { text: string }) {
-  return (
-    <View style={{ backgroundColor: colors.divider, borderRadius: radius.card, padding: 16 }}>
-      <Txt variant="bodySm" color={colors.secondary} style={{ textAlign: 'center' }}>{text}</Txt>
-    </View>
-  );
-}
