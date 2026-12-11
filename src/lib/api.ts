@@ -48,6 +48,7 @@ export function friendlyError(e: unknown): string {
     invalid_input: 'Please check the details you entered.',
     cannot_remove_beds: 'Those beds are held or occupied right now, so they cannot be removed.',
     room_has_holds: 'This room has active requests or holds. Answer or wait for them first.',
+    blocked: 'This hostel is not accepting requests from you.',
     invalid_code: 'That group code does not exist. Check the code and try again.',
     group_full: 'That group is already full.',
     'duplicate key value': 'You have already done that.',
@@ -241,6 +242,30 @@ export async function fetchOwnerRequests(): Promise<OwnerRequest[]> {
 
 export async function respondToRequest(id: string, accept: boolean) {
   const { error } = await supabase.rpc('respond_to_request', { p_hold: id, p_accept: accept });
+  if (error) throw new Error(error.message);
+}
+
+export type BlockedStudent = { hostelId: string; hostel: string; studentId: string; who: string };
+
+// Block the student behind a request: declines their open requests at that hostel and stops new ones.
+export async function blockStudent(holdId: string) {
+  const { error } = await supabase.rpc('owner_block_student', { p_hold: holdId });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchBlocked(): Promise<BlockedStudent[]> {
+  const { data, error } = await supabase.rpc('owner_blocked_list');
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { hostel_id: string; hostel_name: string; student_id: string; who: string }[]).map((r) => ({
+    hostelId: r.hostel_id,
+    hostel: r.hostel_name,
+    studentId: r.student_id,
+    who: r.who,
+  }));
+}
+
+export async function unblockStudent(hostelId: string, studentId: string) {
+  const { error } = await supabase.rpc('owner_unblock_student', { p_hostel: hostelId, p_student: studentId });
   if (error) throw new Error(error.message);
 }
 

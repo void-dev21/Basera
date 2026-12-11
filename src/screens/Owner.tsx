@@ -6,7 +6,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, Chip, Header, Screen, Txt, ownerTabs } from '../components/ui';
 import { ALL_FACILITIES, rent, timeLeft } from '../data';
-import { Hostel, OwnerRequest, fetchMyHostels, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, uploadRoomPhoto } from '../lib/api';
+import { BlockedStudent, Hostel, OwnerRequest, blockStudent, fetchBlocked, fetchMyHostels, fetchOwnerRequests, fetchOwnerRooms, friendlyError, ownerSetFree, removeRoom, respondToRequest, saveHostel, saveRoom, unblockStudent, uploadRoomPhoto } from '../lib/api';
 import { RoomAvail } from '../lib/matching';
 import { RootParams } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
@@ -19,11 +19,13 @@ import { navigateTab, useRefreshing } from './Home';
 export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams, 'OwnerRequests'>) {
   const { now, toast, notifications, ownerPending } = useApp();
   const [items, setItems] = useState<OwnerRequest[] | null>(null);
+  const [blocked, setBlocked] = useState<BlockedStudent[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setItems(await fetchOwnerRequests());
+      setBlocked(await fetchBlocked());
     } catch (e) {
       toast(friendlyError(e), 'error');
       setItems((v) => v ?? []);
@@ -57,6 +59,44 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
       { text: 'Decline', style: 'destructive', onPress: () => answer(r.id, false) },
     ]);
 
+  const block = (r: OwnerRequest) =>
+    Alert.alert(
+      'Block this student?',
+      `${r.who} will not be able to request beds at ${r.hostel} any more, and their open requests there are declined. You can unblock them at the bottom of this screen.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Block',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(r.id);
+            try {
+              await blockStudent(r.id);
+              toast('Student blocked');
+            } catch (e) {
+              toast(friendlyError(e), 'error');
+            } finally {
+              await load();
+              setBusy(null);
+            }
+          },
+        },
+      ],
+    );
+
+  const unblock = async (b: BlockedStudent) => {
+    setBusy(b.studentId);
+    try {
+      await unblockStudent(b.hostelId, b.studentId);
+      toast('Student unblocked');
+    } catch (e) {
+      toast(friendlyError(e), 'error');
+    } finally {
+      await load();
+      setBusy(null);
+    }
+  };
+
   const pending = (items ?? []).filter((i) => i.status === 'requested' && (i.expiresAt ?? Infinity) > now);
   const accepted = (items ?? []).filter((i) => i.status === 'accepted' && (i.expiresAt ?? Infinity) > now);
 
@@ -77,6 +117,7 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
               <Button label="Accept" style={{ flex: 1 }} disabled={busy === r.id} onPress={() => answer(r.id, true)} />
               <Button label="Decline" variant="secondary" style={{ flex: 1 }} disabled={busy === r.id} onPress={() => decline(r)} />
             </View>
+            <Button label="Block this student" variant="text" height={44} disabled={busy === r.id} onPress={() => block(r)} />
           </Card>
         ))}
 
@@ -90,8 +131,22 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
             </View>
             <Txt variant="bodySm">{r.who}</Txt>
             <Txt variant="caption" color={colors.secondary}>{r.visit ? `Visit: ${r.visit}` : 'No visit booked yet'}</Txt>
+            <Button label="Block this student" variant="text" height={44} disabled={busy === r.id} onPress={() => block(r)} />
           </Card>
         ))}
+
+        {blocked.length > 0 && (
+          <>
+            <Txt variant="heading">Blocked students</Txt>
+            {blocked.map((b) => (
+              <Card key={`${b.hostelId}-${b.studentId}`} style={{ gap: 8 }}>
+                <Txt variant="action">{b.who}</Txt>
+                <Txt variant="caption" color={colors.secondary}>{`Blocked at ${b.hostel}`}</Txt>
+                <Button label="Unblock" variant="secondary" height={48} disabled={busy === b.studentId} onPress={() => unblock(b)} />
+              </Card>
+            ))}
+          </>
+        )}
       </ScrollView>
       <BottomNav active="OwnerRequests" items={ownerTabs} badges={{ OwnerRequests: ownerPending }} onNavigate={(k) => navigateTab(navigation as never, k)} />
     </Screen>

@@ -167,3 +167,11 @@ All Supabase requests go through `src/lib/network.ts`: a thin progress bar appea
 ## Signing in without email (temporary)
 
 While email sending is not working, `src/config.ts` has `EMAIL_CODES_ENABLED = false`: the app uses email + password and sends no email. In Supabase go to Authentication > Providers > Email and switch **Confirm email** OFF. New emails are created on first sign-in; the same rules still apply (students need @nu.edu.pk, owners tick "I own a hostel"). When SMTP works, set it back to `true`.
+
+## Blocking students (`006_block_students.sql`)
+
+Run `006_block_students.sql` after 005. Owners get a **Block this student** button on each request
+(pending or held). Blocking declines that student's open requests at that hostel, frees the beds, and
+stops new requests to that hostel (the student sees "This hostel is not accepting requests from you").
+Blocked students are listed at the bottom of the Requests screen with an **Unblock** button. A block applies
+to the hostel the request was for, not to all of an owner's hostels.
