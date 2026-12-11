@@ -182,3 +182,9 @@ The app uses a Soft UI look: raised white cards and controls with restrained sha
 teal for action and selection, amber only for urgency. All tokens (`shadow`, `raised`, `sunken`, `radius`) live
 in `src/theme.ts`; shared pieces (`Button`, `Card`, `Chip`, `Input`, `Dialog`, `Avatar`, `EmptyNote`, `BottomNav`)
 live in `src/components/ui.tsx`. See `DESIGN.md` for the rules.
+
+## Motion and haptics
+
+Press springs, staggered entrances, a sliding segmented control, animated tabs, dialogs and toasts, and light
+haptics. Haptics use `expo-haptics`, a new dependency: run `npm install` (or `npx expo install --fix`) after updating.
+The rules are in the Motion section of `DESIGN.md`.

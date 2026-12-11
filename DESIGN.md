@@ -279,6 +279,31 @@ are raised; only things you type into are sunken.
 **The One-Shadow Rule.** Use the `shadow` tokens. Never write a new shadow, a coloured glow, a
 gradient, or a blurred/glass surface in a screen file.
 
+## Motion
+
+Motion is physical and quick: springs for things you touch, a short ease-out for things that arrive.
+Everything uses the core `Animated` API with the native driver, so it stays at 60 fps. The primitives live in
+`src/components/ui.tsx`; haptics live in `src/lib/feel.ts` (`expo-haptics`).
+
+| Moment | Behaviour |
+| --- | --- |
+| Press (buttons, chips, cards, icon buttons, tabs) | spring to 0.92–0.985 scale on touch, back with a small overshoot; a light selection haptic on press |
+| Card / list entrance (`Card`, `Enter`) | fade + rise 16 px over 420 ms, ease-out; items that appear together stagger 55 ms apart (max 8) |
+| Segmented control | the teal thumb slides between options on a spring |
+| Bottom nav | the soft-teal pill scales in behind the active icon; the icon row sinks slightly when pressed |
+| Dialog | scale 0.92 → 1 and rise 12 px on a spring over a fading scrim |
+| Toast | springs down from the top; a success or warning haptic fires with it |
+| Illustrations (logo, tick, alert, empty art) | `Pop`: scale 0.7 → 1 with overshoot |
+| Screen changes | native stack slide from right, 280 ms (fade for tab switches and results) |
+| Owner request list | rows slide into place when one is answered or blocked (`LayoutAnimation`) |
+| Loading | a soft light band sweeps across the skeleton blocks |
+
+### Named Rules
+
+**The Quiet Motion Rule.** Motion confirms an action or reveals content; it never loops for decoration
+(only loading indicators repeat). Nothing animates longer than 450 ms, nothing blocks input, and a
+screen never waits for an animation before it can be used.
+
 ## Shapes
 
 Two radii and one exception. **18 px** (`radius.card`) for containers that hold content — cards,

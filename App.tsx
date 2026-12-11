@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, UIManager, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -84,7 +84,7 @@ function Root() {
 
   return (
     <NavigationContainer ref={navRef}>
-      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'slide_from_right', animationDuration: 280 }}>
         {role === 'guest' ? (
           <>
             <Stack.Screen name="Onboarding" component={Onboarding} />
@@ -124,6 +124,13 @@ function Root() {
       </Stack.Navigator>
     </NavigationContainer>
   );
+}
+
+// Lets LayoutAnimation (list rows sliding when a request is answered) run on Android.
+try {
+  if (Platform.OS === 'android') UIManager.setLayoutAnimationEnabledExperimental?.(true);
+} catch {
+  /* not needed on the new architecture */
 }
 
 export default function App() {

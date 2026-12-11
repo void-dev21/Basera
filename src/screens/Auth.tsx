@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon, Logo } from '../components/Icon';
-import { Button, Footer, Header, Input, Screen, Txt } from '../components/ui';
+import { Button, Footer, Header, Input, Pop, Screen, Txt } from '../components/ui';
 import { EMAIL_CODES_ENABLED } from '../config';
 import { friendlyError, passwordAuth, sendOtp, verifyOtp } from '../lib/api';
 import { useApp } from '../state/AppContext';
@@ -62,7 +62,7 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
           keyboardShouldPersistTaps="handled"
         >
         <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
-          <Logo />
+          <Pop><Logo /></Pop>
           <Txt variant="title" style={{ textAlign: 'center' }}>Basera</Txt>
           <Txt variant="heading" style={{ textAlign: 'center' }}>Find a bed, not just a hostel</Txt>
           <Txt variant="body" style={{ textAlign: 'center' }}>See free beds, rent and facilities</Txt>

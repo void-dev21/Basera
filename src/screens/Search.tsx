@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
 import { EmptyArt, Icon } from '../components/Icon';
-import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Input, Screen, Skeleton, Slider, Txt } from '../components/ui';
+import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Input, Pop, Screen, Skeleton, Slider, Txt } from '../components/ui';
 import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, defaultSearch, rent } from '../data';
 import { GroupMember, createAlert, createGroup, fetchGroupMembers, fetchRooms, friendlyError, joinGroup } from '../lib/api';
 import { Option, RoomAvail, findOptions, roomOption } from '../lib/matching';
@@ -569,7 +569,7 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
       <Header title="Options" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         <View style={{ alignItems: 'center', gap: 16, paddingTop: 24 }}>
-          <EmptyArt />
+          <Pop><EmptyArt /></Pop>
           <Txt variant="title" style={{ textAlign: 'center' }}>No exact match</Txt>
           <Txt variant="body" style={{ textAlign: 'center' }}>Nothing fits all your limits</Txt>
         </View>

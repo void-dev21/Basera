@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import RNSlider from '@react-native-community/slider';
 import {
   ActivityIndicator,
   Animated,
+  Easing,
   Modal,
   Pressable,
   StyleProp,
@@ -18,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, IconName } from './Icon';
 import { PAD, colors, fonts, pill, radius, raised, shadow, sunken, type } from '../theme';
 import { goHome } from '../navigation/ref';
+import { tap } from '../lib/feel';
 
 /* ---------- Text ---------- */
 export function Txt({
@@ -27,6 +29,71 @@ export function Txt({
   ...rest
 }: TextProps & { variant?: keyof typeof type; color?: string }) {
   return <Text {...rest} style={[type[variant], { color }, style]} />;
+}
+
+/* ---------- Motion primitives ---------- */
+const APressable = Animated.createAnimatedComponent(Pressable);
+
+// Spring press feedback: sinks on touch, springs back with a little overshoot.
+function usePress(to = 0.97) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const [down, setDown] = useState(false);
+  return {
+    scale,
+    down,
+    onPressIn: () => {
+      setDown(true);
+      Animated.spring(scale, { toValue: to, useNativeDriver: true, speed: 60, bounciness: 0 }).start();
+    },
+    onPressOut: () => {
+      setDown(false);
+      Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 9 }).start();
+    },
+  };
+}
+
+// Items that mount in the same moment (one screen opening) enter one after another, 55 ms apart.
+let lastMount = 0;
+let mountSeq = 0;
+function nextDelay() {
+  const t = Date.now();
+  if (t - lastMount > 250) mountSeq = 0;
+  lastMount = t;
+  return Math.min(mountSeq++, 8) * 55;
+}
+
+// Fade + rise on mount. Returns an animated style to merge into any Animated element.
+function useEnter(enabled = true) {
+  const v = useRef(new Animated.Value(enabled ? 0 : 1)).current;
+  useEffect(() => {
+    if (!enabled) return;
+    const a = Animated.timing(v, { toValue: 1, duration: 420, delay: nextDelay(), easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [v, enabled]);
+  return {
+    opacity: v,
+    translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }),
+  };
+}
+
+// Wrap any block to give it the staggered entrance.
+export function Enter({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const e = useEnter();
+  return <Animated.View style={[style, { opacity: e.opacity, transform: [{ translateY: e.translateY }] }]}>{children}</Animated.View>;
+}
+
+// Scale-and-fade pop for illustrations (logo, success tick, empty state).
+export function Pop({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 10, delay: 80 } as Animated.SpringAnimationConfig).start();
+  }, [v]);
+  return (
+    <Animated.View style={[style, { opacity: v.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 /* ---------- Button ---------- */
@@ -53,13 +120,19 @@ export function Button({
   const isLoading = loading ?? /(…|\.\.\.)$/.test(label);
   const bg = disabled ? colors.sunken : variant === 'primary' ? colors.teal : variant === 'secondary' ? colors.tint : 'transparent';
   const fg = disabled ? colors.secondary : variant === 'primary' ? colors.white : colors.teal;
+  const p = usePress(0.97);
   return (
-    <Pressable
+    <APressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
+      onPressIn={p.onPressIn}
+      onPressOut={p.onPressOut}
+      onPress={() => {
+        tap();
+        onPress?.();
+      }}
+      style={[
         {
           minHeight: Math.max(48, height),
           width,
@@ -69,10 +142,10 @@ export function Button({
           justifyContent: 'center',
           paddingHorizontal: 20,
         },
-        !disabled && variant === 'primary' ? (pressed ? shadow.press : shadow.lift) : null,
-        !disabled && variant === 'secondary' ? (pressed ? null : shadow.soft) : null,
-        pressed && !disabled ? { transform: [{ scale: 0.98 }], opacity: 0.92 } : null,
+        !disabled && variant === 'primary' ? (p.down ? shadow.press : shadow.lift) : null,
+        !disabled && variant === 'secondary' && !p.down ? shadow.soft : null,
         style,
+        { transform: [{ scale: p.scale }] },
       ]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -81,7 +154,7 @@ export function Button({
           {label}
         </Txt>
       </View>
-    </Pressable>
+    </APressable>
   );
 }
 
@@ -129,6 +202,14 @@ export const Input = React.forwardRef<TextInput, TextInputProps & { error?: bool
 
 /* ---------- Dialog (centered modal used for confirmations and short forms) ---------- */
 export function Dialog({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!visible) {
+      v.setValue(0);
+      return;
+    }
+    Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 16, bounciness: 6 }).start();
+  }, [visible, v]);
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
       <Pressable
@@ -136,12 +217,13 @@ export function Dialog({ visible, onClose, children }: { visible: boolean; onClo
         onPress={onClose}
         style={{ flex: 1, backgroundColor: 'rgba(30,42,40,0.4)', alignItems: 'center', justifyContent: 'center', padding: PAD }}
       >
-        <Pressable
-          accessibilityViewIsModal
-          style={[{ width: '100%', maxWidth: 360, backgroundColor: colors.bg, borderRadius: 24, padding: PAD, gap: 16 }, shadow.lift]}
+        <Animated.View
+          style={{ width: '100%', maxWidth: 360, opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }, { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}
         >
-          {children}
-        </Pressable>
+          <Pressable accessibilityViewIsModal style={[{ backgroundColor: colors.bg, borderRadius: 24, padding: PAD, gap: 16 }, shadow.lift]}>
+            {children}
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -187,22 +269,31 @@ export function IconButton({
   bg?: string;
   round?: boolean;
 }) {
+  const p = usePress(0.92);
   return (
-    <Pressable
+    <APressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={onPress}
-      style={{
-        width: 48,
-        height: 48,
-        borderRadius: round ? 24 : radius.card,
-        alignItems: 'center',
-        justifyContent: 'center',
-        ...(bg ? { backgroundColor: bg } : raised),
+      onPressIn={p.onPressIn}
+      onPressOut={p.onPressOut}
+      onPress={() => {
+        tap();
+        onPress?.();
       }}
+      style={[
+        {
+          width: 48,
+          height: 48,
+          borderRadius: round ? 24 : radius.card,
+          alignItems: 'center',
+          justifyContent: 'center',
+          ...(bg ? { backgroundColor: bg } : raised),
+        },
+        { transform: [{ scale: p.scale }] },
+      ]}
     >
       <Icon name={icon} />
-    </Pressable>
+    </APressable>
   );
 }
 
@@ -234,18 +325,23 @@ export function Footer({ children }: { children: React.ReactNode }) {
 }
 
 // Raised white surface. Pass borderColor only to call attention to one card (e.g. the best match).
+// Cards fade and rise in when they mount (staggered when several appear together); enter={false} turns it off.
 export const Card = ({
   children,
   style,
   onPress,
   borderColor,
+  enter = true,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
   borderColor?: string;
+  enter?: boolean;
 }) => {
   const highlighted = !!borderColor && borderColor !== colors.divider;
+  const e = useEnter(enter);
+  const p = usePress(0.985);
   const base: ViewStyle = {
     backgroundColor: colors.white,
     borderRadius: radius.card,
@@ -253,15 +349,22 @@ export const Card = ({
     ...shadow.soft,
     ...(highlighted ? { borderWidth: 1.5, borderColor } : null),
   };
-  if (!onPress) return <View style={[base, style]}>{children}</View>;
+  if (!onPress) {
+    return <Animated.View style={[base, style, { opacity: e.opacity, transform: [{ translateY: e.translateY }] }]}>{children}</Animated.View>;
+  }
   return (
-    <Pressable
+    <APressable
       accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [base, style, pressed ? { ...shadow.press, transform: [{ scale: 0.99 }] } : null]}
+      onPressIn={p.onPressIn}
+      onPressOut={p.onPressOut}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={[base, style, p.down ? shadow.press : null, { opacity: e.opacity, transform: [{ translateY: e.translateY }, { scale: p.scale }] }]}
     >
       {children}
-    </Pressable>
+    </APressable>
   );
 };
 
@@ -293,12 +396,18 @@ export function Chip({
   onPress: () => void;
   withCheck?: boolean;
 }) {
+  const p = usePress(0.96);
   return (
-    <Pressable
+    <APressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [
+      onPressIn={p.onPressIn}
+      onPressOut={p.onPressOut}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={[
         {
           flex: 1,
           minHeight: 48,
@@ -310,14 +419,14 @@ export function Chip({
           gap: 8,
         },
         pill(selected),
-        pressed ? { transform: [{ scale: 0.98 }] } : null,
+        { transform: [{ scale: p.scale }] },
       ]}
     >
       <Txt variant="label" color={selected ? colors.white : colors.ink}>
         {label}
       </Txt>
       {selected && withCheck && <Icon name="check" size={16} color={colors.white} />}
-    </Pressable>
+    </APressable>
   );
 }
 
@@ -330,19 +439,28 @@ export function Segmented({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const idx = Math.max(0, options.indexOf(value));
+  const x = useRef(new Animated.Value(idx)).current;
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    Animated.spring(x, { toValue: idx, useNativeDriver: true, speed: 18, bounciness: 7 }).start();
+  }, [idx, x]);
+  const segW = w ? (w - 8 - 4 * (options.length - 1)) / options.length : 0;
   return (
     <View
-      style={{
-        width: 216,
-        minHeight: 56,
-        borderRadius: radius.pill,
-        backgroundColor: colors.sunken,
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 4,
-        gap: 4,
-      }}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      style={{ width: 216, minHeight: 56, borderRadius: radius.pill, backgroundColor: colors.sunken, flexDirection: 'row', alignItems: 'center', padding: 4, gap: 4 }}
     >
+      {segW > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            { position: 'absolute', left: 4, top: 4, width: segW, height: 48, borderRadius: radius.pill, backgroundColor: colors.teal },
+            shadow.soft,
+            { transform: [{ translateX: x.interpolate({ inputRange: options.map((_, i) => i), outputRange: options.map((_, i) => i * (segW + 4)) }) }] },
+          ]}
+        />
+      )}
       {options.map((o) => {
         const sel = o === value;
         return (
@@ -350,16 +468,11 @@ export function Segmented({
             key={o}
             accessibilityRole="button"
             accessibilityState={{ selected: sel }}
-            onPress={() => onChange(o)}
-            style={{
-              flex: 1,
-              minHeight: 48,
-              borderRadius: radius.pill,
-              backgroundColor: sel ? colors.teal : 'transparent',
-              alignItems: 'center',
-              justifyContent: 'center',
-              ...(sel ? shadow.soft : null),
+            onPress={() => {
+              if (!sel) tap();
+              onChange(o);
             }}
+            style={{ flex: 1, minHeight: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
           >
             <Txt variant="label" color={sel ? colors.white : colors.ink}>
               {o}
@@ -418,6 +531,44 @@ export const ownerTabs: NavItem[] = [
   { key: 'Settings', label: 'Settings', icon: 'user' },
 ];
 
+function NavTab({ item, on, count, onPress }: { item: NavItem; on: boolean; count: number; onPress: () => void }) {
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const p = usePress(0.92);
+  useEffect(() => {
+    Animated.spring(v, { toValue: on ? 1 : 0, useNativeDriver: true, speed: 16, bounciness: 8 }).start();
+  }, [on, v]);
+  const c = on ? colors.teal : colors.secondary;
+  return (
+    <APressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={count > 0 ? `${item.label}, ${count} waiting` : item.label}
+      onPressIn={p.onPressIn}
+      onPressOut={p.onPressOut}
+      onPress={() => {
+        if (!on) tap();
+        onPress();
+      }}
+      style={[{ flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 2 }, { transform: [{ scale: p.scale }] }]}
+    >
+      <View style={{ width: 56, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View
+          style={{ position: 'absolute', width: 56, height: 32, borderRadius: 16, backgroundColor: colors.tint, opacity: v, transform: [{ scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }] }}
+        />
+        <Icon name={item.icon} color={c} />
+        {count > 0 && (
+          <View style={{ position: 'absolute', top: -4, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+            <Txt variant="captionMedium" color={colors.white} style={{ fontSize: 12, lineHeight: 16 }}>{count > 9 ? '9+' : String(count)}</Txt>
+          </View>
+        )}
+      </View>
+      <Txt variant={on ? 'captionMedium' : 'caption'} color={c}>
+        {item.label}
+      </Txt>
+    </APressable>
+  );
+}
+
 export function BottomNav({
   active,
   onNavigate,
@@ -436,56 +587,32 @@ export function BottomNav({
         shadow.up,
       ]}
     >
-      {items.map((t) => {
-        const on = t.key === active;
-        const c = on ? colors.teal : colors.secondary;
-        const count = badges?.[t.key] ?? 0;
-        return (
-          <Pressable
-            key={t.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={count > 0 ? `${t.label}, ${count} waiting` : t.label}
-            onPress={() => onNavigate(t.key)}
-            style={{ flex: 1, height: 64, alignItems: 'center', justifyContent: 'center', gap: 2 }}
-          >
-            <View style={{ width: 56, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.tint : 'transparent' }}>
-              <Icon name={t.icon} color={c} />
-              {count > 0 && (
-                <View style={{ position: 'absolute', top: -4, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                  <Txt variant="captionMedium" color={colors.white} style={{ fontSize: 12, lineHeight: 16 }}>{count > 9 ? '9+' : String(count)}</Txt>
-                </View>
-              )}
-            </View>
-            <Txt variant={on ? 'captionMedium' : 'caption'} color={c}>
-              {t.label}
-            </Txt>
-          </Pressable>
-        );
-      })}
+      {items.map((t) => (
+        <NavTab key={t.key} item={t} on={t.key === active} count={badges?.[t.key] ?? 0} onPress={() => onNavigate(t.key)} />
+      ))}
     </View>
   );
 }
 
 /* ---------- Loading skeleton ---------- */
 export function Skeleton() {
-  const o = useRef(new Animated.Value(0.5)).current;
+  const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const a = Animated.loop(
-      Animated.sequence([
-        Animated.timing(o, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(o, { toValue: 0.5, duration: 700, useNativeDriver: true }),
-      ]),
-    );
+    const a = Animated.loop(Animated.timing(x, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: true }));
     a.start();
     return () => a.stop();
-  }, [o]);
+  }, [x]);
   return (
-    <Animated.View style={{ opacity: o, gap: 16 }}>
+    <View style={{ gap: 16 }}>
       {[0, 1, 2].map((i) => (
-        <View key={i} style={{ height: 96, borderRadius: radius.card, backgroundColor: colors.sunken }} />
+        <View key={i} style={{ height: 96, borderRadius: radius.card, backgroundColor: colors.sunken, overflow: 'hidden' }}>
+          {/* a soft light band sweeps across each block */}
+          <Animated.View
+            style={{ position: 'absolute', top: 0, bottom: 0, width: 120, backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-140, 420] }) }, { skewX: '-18deg' }] }}
+          />
+        </View>
       ))}
-    </Animated.View>
+    </View>
   );
 }
 

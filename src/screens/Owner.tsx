@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Image, LayoutAnimation, Pressable, ScrollView, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -24,8 +24,10 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
 
   const load = useCallback(async () => {
     try {
-      setItems(await fetchOwnerRequests());
-      setBlocked(await fetchBlocked());
+      const [reqs, blk] = await Promise.all([fetchOwnerRequests(), fetchBlocked()]);
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setItems(reqs);
+      setBlocked(blk);
     } catch (e) {
       toast(friendlyError(e), 'error');
       setItems((v) => v ?? []);

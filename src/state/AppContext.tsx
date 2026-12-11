@@ -11,6 +11,7 @@ import * as api from '../lib/api';
 import { Notif, Profile } from '../lib/api';
 import { registerForPush } from '../lib/push';
 import { isConfigured, supabase } from '../lib/supabase';
+import { bad, good } from '../lib/feel';
 import { goHome } from '../navigation/ref';
 import { colors, radius, shadow } from '../theme';
 
@@ -242,7 +243,9 @@ function ToastHost({ message, onDone }: { message: Toast | null; onDone: () => v
   useEffect(() => {
     if (!message) return;
     setShown(message);
-    Animated.timing(y, { toValue: 0, duration: 220, useNativeDriver: true }).start();
+    if (message.tone === 'error') bad();
+    else good();
+    Animated.spring(y, { toValue: 0, useNativeDriver: true, speed: 14, bounciness: 9 }).start();
     // Errors stay twice as long: they carry a recovery instruction.
     timer.current = setTimeout(hide, message.tone === 'error' ? 5200 : 2800);
     return () => clearTimeout(timer.current);

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ErrorAlert, Icon, SuccessTick } from '../components/Icon';
-import { Badge, Button, Card, Dialog, Footer, Header, Input, Screen, Txt } from '../components/ui';
+import { Badge, Button, Card, Dialog, Footer, Header, Input, Pop, Screen, Txt } from '../components/ui';
 import { VISIT_DAYS, VISIT_TIMES, rent, sleepLabel, timeLeft, visitDate } from '../data';
 import { bookVisit, confirmMoveIn, fetchHoldOwnerPhone, friendlyError, releaseHold, reportListing, requestBeds } from '../lib/api';
 import { RootParams, goHome } from '../navigation/ref';
@@ -257,7 +257,7 @@ export function Booking({ navigation, route }: NativeStackScreenProps<RootParams
       <Header home />
       <View style={{ flex: 1, padding: PAD, justifyContent: 'center', gap: 24 }}>
         <View style={{ alignItems: 'center', gap: 16 }}>
-          <SuccessTick />
+          <Pop><SuccessTick /></Pop>
           <Txt variant="title" style={{ textAlign: 'center' }}>{waiting ? 'Request sent' : 'Beds held!'}</Txt>
           <Txt variant="body" style={{ textAlign: 'center' }}>
             {waiting ? 'The owner has up to 12 hours to reply. We’ll notify you as soon as they do.' : 'The owner accepted your request'}
@@ -298,7 +298,7 @@ export function RequestFailed({ navigation, route }: NativeStackScreenProps<Root
     <Screen>
       <Header home />
       <View style={{ flex: 1, padding: PAD, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-        <ErrorAlert />
+        <Pop><ErrorAlert /></Pop>
         <Txt variant="title" style={{ textAlign: 'center' }}>Request failed</Txt>
         <Txt variant="body" style={{ textAlign: 'center' }}>{route.params.message}</Txt>
       </View>
