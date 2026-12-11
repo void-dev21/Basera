@@ -298,7 +298,7 @@ system is the active OTP box and the compare checkbox, because both are state, n
 - **State:** the check is the non-colour signal — never drop it. Rows are at most three chips;
   facilities wrap into two rows of two and three, each row 8 px apart. Chips are toggles, not
   navigation: they never open a screen.
-- **Segmented control:** a 216 px fixed track in Ruled Line with 4 px inset and 8 px gap, one
+- **Segmented control:** a 216 px fixed track in Ruled Line, 56 px tall with 48 px segments, 4 px inset and 8 px gap, one
   selected segment in teal. It fits two short words only; anything longer uses chips.
 
 ### Cards / Containers

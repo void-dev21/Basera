@@ -12,7 +12,6 @@ export type RootParams = {
   Options: undefined;
   Compare: { ids: string[] };
   RoomDetail: { optionId: string };
-  RequestSent: undefined;
   Booking: { holdId: string };
   VisitSlot: { holdId: string };
   MoveIn: { holdId: string };
@@ -29,6 +28,21 @@ export type RootParams = {
 };
 
 export const navRef = createNavigationContainerRef<RootParams>();
+
+// Switches root screens from the bottom bar. Screens outside the bar ignore the key.
+const TAB_ROUTES: Record<string, keyof RootParams> = {
+  Home: 'Home',
+  Search: 'SearchForm',
+  Holds: 'Holds',
+  Profile: 'Profile',
+  OwnerRequests: 'OwnerRequests',
+  OwnerRooms: 'OwnerRooms',
+  Settings: 'Settings',
+};
+
+export function navigateTab(nav: { navigate: (n: never, p?: never) => void }, key: string) {
+  nav.navigate(TAB_ROUTES[key] as never);
+}
 
 // The first screen after login depends on the account type; App.tsx sets this.
 let homeRoute: keyof RootParams = 'Home';

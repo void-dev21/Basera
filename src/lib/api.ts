@@ -54,7 +54,7 @@ export function friendlyError(e: unknown): string {
   };
   for (const k of Object.keys(map)) if (msg.includes(k)) return map[k];
   if (/rate limit|too many requests|after \d+ seconds/i.test(msg)) return 'Too many codes requested. Wait a few minutes, then try again.';
-  if (/error sending|sending .*email|smtp/i.test(msg)) return `The code email could not be sent (${msg}). Check the SMTP settings in Supabase.`;
+  if (/error sending|sending .*email|smtp/i.test(msg)) return 'The code email could not be sent. Try again, or sign in with your password.';
   if (/Only FAST/i.test(msg)) return 'Use your FAST email ending in @nu.edu.pk.';
   if (msg.includes('request_timeout')) return 'This is taking too long. Check your internet and try again.';
   if (/network|fetch/i.test(msg)) return 'No connection. Check your internet and try again.';
@@ -97,7 +97,7 @@ export async function passwordAuth(email: string, password: string, asOwner = fa
   }
   if (!up.data.session) {
     // Either email confirmation is still on, or the email already exists with another sign-in method.
-    throw new Error('Wrong password, or this email was created with an emailed code. Use another email, or delete the user in Supabase (Authentication > Users) and try again.');
+    throw new Error('Wrong password for this email. If you signed up with an emailed code before, use that sign-in instead.');
   }
 }
 
@@ -112,7 +112,7 @@ export async function updateProfile(id: string, patch: Partial<Omit<Profile, 'id
   const { data, error } = await supabase.from('profiles').update(patch).eq('id', id).select('id');
   if (error) throw new Error(error.message);
   // RLS can make an update succeed while changing zero rows; treat that as a failure.
-  if (!data || data.length === 0) throw new Error('Could not save your profile: the database blocked the update (check the profiles policies and grants).');
+  if (!data || data.length === 0) throw new Error('Could not save your profile. Try again, or sign out and back in.');
 }
 
 /* ---------- rooms & matching input ---------- */

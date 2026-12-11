@@ -26,6 +26,10 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
       setError(asOwner ? 'Enter your email' : 'Enter your university email');
       return;
     }
+    if (!asOwner && !e.toLowerCase().endsWith('@nu.edu.pk')) {
+      setError('Use your @nu.edu.pk university email');
+      return;
+    }
     if (!EMAIL_CODES_ENABLED && password.length < 6) {
       setError('Choose a password of at least 6 characters');
       return;
@@ -63,11 +67,6 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
           <Txt variant="heading" style={{ textAlign: 'center' }}>Find a bed, not just a hostel</Txt>
           <Txt variant="body" style={{ textAlign: 'center' }}>See free beds, rent and facilities</Txt>
         </View>
-        <View style={{ flexDirection: 'row', gap: 16 }} accessibilityLabel="Page 1 of 3">
-          {[1, 2, 3].map((i) => (
-            <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i === 1 ? colors.teal : colors.divider }} />
-          ))}
-        </View>
         <View style={{ width: '100%', gap: 4 }}>
           <TextInput
             value={email}
@@ -82,7 +81,7 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
             autoCorrect={false}
             accessibilityLabel="University email"
             style={{
-              height: 56,
+              minHeight: 56,
               borderRadius: radius.card,
               borderWidth: 1,
               borderColor: error ? colors.amber : colors.divider,
@@ -94,33 +93,40 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
             }}
           />
           {!EMAIL_CODES_ENABLED && (
-            <TextInput
-              value={password}
-              onChangeText={(t) => {
-                setPassword(t);
-                setError(null);
-              }}
-              placeholder="Password (new here? choose one)"
-              placeholderTextColor={colors.secondary}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="go"
-              onSubmitEditing={submit}
-              accessibilityLabel="Password"
-              style={{
-                height: 56,
-                marginTop: 8,
-                borderRadius: radius.card,
-                borderWidth: 1,
-                borderColor: error ? colors.amber : colors.divider,
-                backgroundColor: colors.white,
-                paddingHorizontal: 16,
-                fontFamily: fonts.regular,
-                fontSize: 16,
-                color: colors.ink,
-              }}
-            />
+            <>
+              <TextInput
+                value={password}
+                onChangeText={(t) => {
+                  setPassword(t);
+                  setError(null);
+                }}
+                placeholder="Password"
+                placeholderTextColor={colors.secondary}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="go"
+                onSubmitEditing={submit}
+                accessibilityLabel="Password"
+                style={{
+                  minHeight: 56,
+                  marginTop: 8,
+                  borderRadius: radius.card,
+                  borderWidth: 1,
+                  borderColor: error ? colors.amber : colors.divider,
+                  backgroundColor: colors.white,
+                  paddingHorizontal: 16,
+                  fontFamily: fonts.regular,
+                  fontSize: 16,
+                  color: colors.ink,
+                }}
+              />
+              <Txt variant="caption" color={colors.secondary} style={{ marginTop: 4 }}>
+                {asOwner
+                  ? 'New here? Choose a password and your owner account is created.'
+                  : 'New here? Choose a password and your account is created on first sign-in.'}
+              </Txt>
+            </>
           )}
           {error && (
             <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
@@ -145,7 +151,7 @@ export function Onboarding({ navigation }: NativeStackScreenProps<RootParams, 'O
           }}
         />
         <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>
-          {asOwner ? 'Hostel owners list their rooms here' : 'FAST students only'}
+          {asOwner ? 'Owner accounts are approved by the Basera team' : 'FAST students only'}
         </Txt>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -272,7 +278,7 @@ export function Welcome({ navigation, route }: NativeStackScreenProps<RootParams
           returnKeyType="go"
           onSubmitEditing={save}
           accessibilityLabel="Your name"
-          style={{ height: 56, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+          style={{ minHeight: 56, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
         />
         {error && <Txt variant="bodySm" color={colors.ink}>{error}</Txt>}
         </ScrollView>

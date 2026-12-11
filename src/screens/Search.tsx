@@ -3,11 +3,11 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
 import { EmptyArt, Icon } from '../components/Icon';
-import { Badge, Button, Card, Chip, Footer, Header, Screen, Skeleton, Slider, Txt } from '../components/ui';
-import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, rent } from '../data';
+import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Screen, Skeleton, Slider, Txt } from '../components/ui';
+import { ALL_FACILITIES, BUDGET_MAX, DISTANCE_MAX, Facility, defaultSearch, rent } from '../data';
 import { GroupMember, createAlert, createGroup, fetchGroupMembers, fetchRooms, friendlyError, joinGroup } from '../lib/api';
 import { Option, RoomAvail, findOptions, roomOption } from '../lib/matching';
-import { RootParams } from '../navigation/ref';
+import { RootParams, navigateTab } from '../navigation/ref';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, fonts, radius } from '../theme';
 
@@ -19,10 +19,20 @@ export const searchCache: { rooms: RoomAvail[]; options: Option[] } = { rooms: [
 export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'SearchForm'>) {
   const { search, setSearch } = useApp();
   const group = search.mode === 'group';
+  const [tuning, setTuning] = useState(false);
   const budget = Math.max(500, round(search.budget, 500));
   const setPri = (k: keyof typeof search.priorities, v: number) => setSearch({ priorities: { ...search.priorities, [k]: v } });
   const toggle = (f: Facility) =>
     setSearch({ facilities: search.facilities.includes(f) ? search.facilities.filter((x) => x !== f) : [...search.facilities, f] });
+  // Clear the filters without resetting the mode or group size.
+  const reset = () =>
+    setSearch({
+      budget: defaultSearch.budget,
+      distance: defaultSearch.distance,
+      facilities: defaultSearch.facilities,
+      gender: defaultSearch.gender,
+      priorities: defaultSearch.priorities,
+    });
 
   const stepBtn = (icon: 'plus' | 'minus', onPress: () => void, label: string) => (
     <Pressable
@@ -37,14 +47,22 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
 
   return (
     <Screen>
-      <Header title={group ? 'Search as a group' : 'Search solo'} onBack={navigation.canGoBack() ? navigation.goBack : undefined} />
+      <Header
+        title={group ? 'Search as a group' : 'Search solo'}
+        onBack={navigation.canGoBack() ? navigation.goBack : undefined}
+        right={
+          <Pressable accessibilityRole="button" onPress={reset} style={{ height: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+            <Txt variant="label" color={colors.teal}>Reset</Txt>
+          </Pressable>
+        }
+      />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         {group && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <Txt variant="action" style={{ flex: 1 }}>Group size</Txt>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               {stepBtn('minus', () => setSearch({ groupSize: Math.max(2, search.groupSize - 1) }), 'Decrease group size')}
-              <View style={{ width: 48, height: 48, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ minWidth: 48, minHeight: 48, paddingHorizontal: 8, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
                 <Txt variant="heading">{search.groupSize}</Txt>
               </View>
               {stepBtn('plus', () => setSearch({ groupSize: Math.min(6, search.groupSize + 1) }), 'Increase group size')}
@@ -60,6 +78,7 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
             valueText={`${rent(budget)} per bed`}
             onChange={(v) => setSearch({ budget: Math.max(500, round(v * BUDGET_MAX, 500)) })}
           />
+          <Txt variant="caption" color={colors.secondary}>{`Rs 500 – Rs ${BUDGET_MAX.toLocaleString('en-US')} per month`}</Txt>
         </View>
         <View style={{ gap: 8 }}>
           <Txt variant="label">{`Max distance: ${search.distance} min walk`}</Txt>
@@ -69,6 +88,7 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
             valueText={`${search.distance} minute walk`}
             onChange={(v) => setSearch({ distance: Math.max(1, Math.round(v * DISTANCE_MAX)) })}
           />
+          <Txt variant="caption" color={colors.secondary}>{`1 – ${DISTANCE_MAX} min walk`}</Txt>
         </View>
 
         <View style={{ gap: 8 }}>
@@ -101,35 +121,51 @@ export function SearchForm({ navigation }: NativeStackScreenProps<RootParams, 'S
         </View>
 
         <View style={{ gap: 8 }}>
-          <Txt variant="action">How much does each matter?</Txt>
-          {(
-            [
-              ['price', 'Price'],
-              ['distance', 'Distance'],
-              ['facilities', 'Facilities'],
-            ] as const
-          ).map(([k, label]) => (
-            <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              <Txt variant="label" style={{ width: 80 }}>{label}</Txt>
-              <View style={{ flex: 1 }}>
-                <Slider
-                  label={`${label} importance`}
-                  value={search.priorities[k]}
-                  valueText={`${Math.round(search.priorities[k] * 100)} percent`}
-                  onChange={(v) => setPri(k, v)}
-                />
-              </View>
-              <Txt variant="label" color={colors.secondary} style={{ width: 40, textAlign: 'right' }}>
-                {`${Math.round(search.priorities[k] * 100)}%`}
-              </Txt>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: tuning }}
+            onPress={() => setTuning((v) => !v)}
+            style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8 }}
+          >
+            <View style={{ flex: 1 }}>
+              <Txt variant="action">Fine-tune ranking</Txt>
+              <Txt variant="caption" color={colors.secondary}>How much price, distance and facilities count</Txt>
             </View>
-          ))}
-          <Txt variant="caption" color={colors.secondary}>Higher means it counts more when options are ranked.</Txt>
+            <Icon name={tuning ? 'minus' : 'plus'} />
+          </Pressable>
+          {tuning && (
+            <>
+              {(
+                [
+                  ['price', 'Price'],
+                  ['distance', 'Distance'],
+                  ['facilities', 'Facilities'],
+                ] as const
+              ).map(([k, label]) => (
+                <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                  <Txt variant="label" style={{ width: 80 }}>{label}</Txt>
+                  <View style={{ flex: 1 }}>
+                    <Slider
+                      label={`${label} importance`}
+                      value={search.priorities[k]}
+                      valueText={`${Math.round(search.priorities[k] * 100)} percent`}
+                      onChange={(v) => setPri(k, v)}
+                    />
+                  </View>
+                  <Txt variant="label" color={colors.secondary} style={{ width: 40, textAlign: 'right' }}>
+                    {`${Math.round(search.priorities[k] * 100)}%`}
+                  </Txt>
+                </View>
+              ))}
+              <Txt variant="caption" color={colors.secondary}>Higher means it counts more when options are ranked.</Txt>
+            </>
+          )}
         </View>
       </ScrollView>
       <Footer>
         <Button label="Show options" onPress={() => navigation.navigate(search.mode === 'group' ? 'InviteFriends' : 'Loading')} />
       </Footer>
+      <BottomNav active="Search" onNavigate={(k) => navigateTab(navigation as never, k)} />
     </Screen>
   );
 }
@@ -192,7 +228,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
     const n = draft.trim();
     if (!n) return;
     if (groupNames.length >= others) {
-      toast(`Your group is ${search.groupSize} people, so ${others} friends fit`);
+      toast(`Your group is ${search.groupSize} people, so ${others} friends fit`, 'error');
       return;
     }
     setGroupNames([...groupNames, n]);
@@ -202,7 +238,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
   const join = async () => {
     const code = joinCode.trim();
     // 4 digits for older groups, 6 for groups created after migration 005.
-    if (!/^\d{4,6}$/.test(code)) return toast('Enter the group code');
+    if (!/^\d{4,6}$/.test(code)) return toast('Enter the group code', 'error');
     setJoining(true);
     try {
       const id = await joinGroup(code);
@@ -210,7 +246,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
       setJoinCode('');
       toast('Joined the group');
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setJoining(false);
     }
@@ -224,6 +260,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
       <Header title="Invite your group" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
         <Txt variant="body">Friends join with the code below. You can also type names as a reminder – they do not join on their own.</Txt>
+        <Txt variant="bodySm" color={colors.secondary}>{`${joined.length} of ${others} friend${others === 1 ? '' : 's'} joined`}</Txt>
         <View style={{ gap: 8, marginTop: 8 }}>
           <Txt variant="bodySm">Share this code with your friends</Txt>
           <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
@@ -304,8 +341,7 @@ export function InviteFriends({ navigation }: NativeStackScreenProps<RootParams,
         </View>
       </ScrollView>
       <Footer>
-        <Button label="Continue with friends" onPress={() => navigation.navigate('Loading')} />
-        <Button label="Skip for now" variant="text" onPress={() => navigation.navigate('Loading')} />
+        <Button label="Continue to results" onPress={() => navigation.navigate('Loading')} />
       </Footer>
     </Screen>
   );
@@ -378,6 +414,11 @@ export function Options({ navigation }: NativeStackScreenProps<RootParams, 'Opti
         }
       />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
+        <Txt variant="caption" color={colors.secondary}>
+          {`${rent(search.budget)} · up to ${search.distance} min walk · ${
+            search.facilities.length ? search.facilities.join(', ') : 'any facilities'
+          } · ${search.gender === 'any' ? 'any hostel' : search.gender}`}
+        </Txt>
         {opts.map((o) => {
           const saved = favourites.includes(o.parts[0].hostelId);
           const picked = selected.includes(o.id);
@@ -462,7 +503,7 @@ export function Compare({ navigation, route }: NativeStackScreenProps<RootParams
       <Header title="Compare options" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ width: 96 }} />
+          <View style={{ width: 88 }} />
           {opts.map((o) => (
             <View key={o.id} style={{ flex: 1, gap: 4 }}>
               <Txt variant="action">{o.title}</Txt>
@@ -470,21 +511,33 @@ export function Compare({ navigation, route }: NativeStackScreenProps<RootParams
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${o.title}`}
                 onPress={() => navigation.navigate('RoomDetail', { optionId: o.id })}
-                style={{ height: 36, justifyContent: 'center' }}
+                hitSlop={{ top: 6, bottom: 6 }}
+                style={{ minHeight: 36, justifyContent: 'center' }}
               >
                 <Txt variant="label" color={colors.teal}>Open ›</Txt>
               </Pressable>
             </View>
           ))}
         </View>
-        {rows.map(([label, get]) => (
-          <View key={label} style={{ flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 8 }}>
-            <Txt variant="label" color={colors.secondary} style={{ width: 96 }}>{label}</Txt>
-            {opts.map((o) => (
-              <Txt key={o.id} variant="bodySm" style={{ flex: 1 }}>{get(o)}</Txt>
-            ))}
-          </View>
-        ))}
+        {rows.map(([label, get]) => {
+          // Differences are what the student is here to compare; equal rows stay quiet.
+          const differs = new Set(opts.map(get)).size > 1;
+          return (
+            <View key={label} style={{ flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 8 }}>
+              <Txt variant="label" color={differs ? colors.ink : colors.secondary} style={{ width: 88 }}>{label}</Txt>
+              {opts.map((o) => (
+                <Txt
+                  key={o.id}
+                  variant={differs ? 'label' : 'bodySm'}
+                  color={differs ? colors.ink : colors.secondary}
+                  style={{ flex: 1 }}
+                >
+                  {get(o)}
+                </Txt>
+              ))}
+            </View>
+          );
+        })}
       </ScrollView>
       <Footer>
         <Button label="Back to options" variant="secondary" onPress={() => navigation.goBack()} />
@@ -495,7 +548,7 @@ export function Compare({ navigation, route }: NativeStackScreenProps<RootParams
 
 export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'>) {
   const { search, setSearch, profile, toast } = useApp();
-  const raised = { ...search, budget: search.budget + 1500 };
+  const raised = { ...search, budget: Math.min(BUDGET_MAX, search.budget + 1500) };
   const fits = findOptions(searchCache.rooms, raised, Date.now(), profile).length;
   const sameType = searchCache.rooms.filter(
     (r) =>
@@ -508,7 +561,7 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
 
   // Closest rooms are not real options, so add one to the shared cache before opening details.
   const open = (r: RoomAvail) => {
-    const o = roomOption(r, search.mode === 'solo' ? 1 : search.groupSize);
+    const o = roomOption(r, search.mode === 'solo' ? 1 : search.groupSize, Date.now(), profile);
     searchCache.options = [o, ...searchCache.options.filter((x) => x.id !== o.id)];
     navigation.navigate('RoomDetail', { optionId: o.id });
   };
@@ -532,16 +585,18 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
           />
           <Button label="Search with this budget" variant="secondary" height={48} onPress={() => navigation.replace('Loading')} />
         </Card>
-        <Card
-          onPress={() => {
-            setSearch({ budget: raised.budget });
-            navigation.replace('Loading');
-          }}
-          style={{ gap: 8 }}
-        >
-          <Txt variant="action" color={colors.teal}>{`Raise budget to ${rent(raised.budget)} →`}</Txt>
-          <Txt variant="bodySm">{`${fits} option${fits === 1 ? '' : 's'} fit${fits === 1 ? 's' : ''}`}</Txt>
-        </Card>
+        {raised.budget > search.budget && fits > 0 && (
+          <Card
+            onPress={() => {
+              setSearch({ budget: raised.budget });
+              navigation.replace('Loading');
+            }}
+            style={{ gap: 8 }}
+          >
+            <Txt variant="action" color={colors.teal}>{`Raise budget to ${rent(raised.budget)} →`}</Txt>
+            <Txt variant="bodySm">{`${fits} option${fits === 1 ? '' : 's'} fit${fits === 1 ? 's' : ''}`}</Txt>
+          </Card>
+        )}
         {closest.length > 0 && (
           <>
             <Txt variant="action">Closest matches</Txt>
@@ -549,7 +604,7 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
               <Card key={r.room_id} onPress={() => open(r)} style={{ gap: 4 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                   <Txt variant="action" style={{ flex: 1 }}>{`${r.hostel_name}, Room ${r.number}`}</Txt>
-                  <Txt variant="label" color={colors.teal}>View ›</Txt>
+                  <Txt variant="label" color={colors.teal}>Open ›</Txt>
                 </View>
                 <Txt variant="bodySm" color={colors.secondary}>
                   {`${rent(r.price_per_bed)} · ${r.walk_minutes} min walk · ${r.free_beds} bed${r.free_beds === 1 ? '' : 's'} free`}
@@ -568,7 +623,7 @@ export function Empty({ navigation }: NativeStackScreenProps<RootParams, 'Empty'
               await createAlert(profile.id, search);
               toast('We’ll alert you when a matching bed opens');
             } catch (e) {
-              toast(friendlyError(e));
+              toast(friendlyError(e), 'error');
             }
           }}
         />

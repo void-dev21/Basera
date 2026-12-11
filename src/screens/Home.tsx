@@ -6,23 +6,12 @@ import { Badge, BottomNav, Button, Card, IconButton, Screen, Txt } from '../comp
 import { timeLeft } from '../data';
 import { fetchHostelNames, fetchHostelRooms, friendlyError } from '../lib/api';
 import { roomOption } from '../lib/matching';
-import { RootParams } from '../navigation/ref';
+import { RootParams, navigateTab } from '../navigation/ref';
 import { searchCache } from './Search';
 import { useApp } from '../state/AppContext';
 import { PAD, colors, radius } from '../theme';
 
-export function navigateTab(nav: { navigate: (n: never, p?: never) => void }, key: string) {
-  const map: Record<string, keyof RootParams> = {
-    Home: 'Home',
-    Search: 'SearchForm',
-    Holds: 'Holds',
-    Profile: 'Profile',
-    OwnerRequests: 'OwnerRequests',
-    OwnerRooms: 'OwnerRooms',
-    Settings: 'Settings',
-  };
-  nav.navigate(map[key] as never);
-}
+export { navigateTab };
 
 export function useRefreshing() {
   const { refresh } = useApp();
@@ -55,14 +44,14 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
       const rooms = await fetchHostelRooms(id);
       const free = rooms.filter((r) => r.free_beds > 0);
       if (!free.length) {
-        toast('No free beds at this hostel right now');
+        toast('No free beds at this hostel right now', 'error');
         return;
       }
       searchCache.rooms = rooms;
-      searchCache.options = free.map((r) => roomOption(r, search.mode === 'solo' ? 1 : search.groupSize));
+      searchCache.options = free.map((r) => roomOption(r, search.mode === 'solo' ? 1 : search.groupSize, Date.now(), profile));
       navigation.navigate('Options');
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setOpening(null);
     }
@@ -93,10 +82,6 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
   return (
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 16, paddingHorizontal: PAD }}>
-        {/* Brand mark, not a button – Home is already the current tab. */}
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 48, height: 48, borderRadius: radius.card, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="home" />
-        </View>
         <Txt variant="title" style={{ flex: 1 }} numberOfLines={1}>{first ? `Hi ${first}` : 'Hi'}</Txt>
         <IconButton icon="user" label="Profile" bg={colors.tint} round onPress={() => navigation.navigate('Profile')} />
       </View>
@@ -128,8 +113,10 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
             <Card key={h.id} style={{ flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Txt variant="action">{`${h.hostel}, ${h.room}`}</Txt>
-                <Txt variant="bodySm">{h.status === 'requested' ? `${h.beds} beds requested` : `${h.beds} beds held${h.visit ? ` · Visit ${h.visit}` : ''}`}</Txt>
-                <Badge label={h.status === 'requested' ? 'Waiting for owner' : timeLeft(h.expiresAt!, now)} />
+                <Txt variant="bodySm">
+                  {h.status === 'requested' ? `${h.beds} beds requested · waiting for owner` : `${h.beds} beds held${h.visit ? ` · Visit ${h.visit}` : ''}`}
+                </Txt>
+                <Badge label={h.expiresAt ? timeLeft(h.expiresAt, now) : h.status === 'requested' ? 'Waiting for owner' : 'Held'} />
               </View>
               {h.status === 'accepted' && (
                 <Button
@@ -151,7 +138,6 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
         ) : (
           saved.map((s) => (
             <Card key={s.id} onPress={() => openSaved(s.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Icon name="heart" size={18} color={colors.teal} />
               <Txt variant="action" style={{ flex: 1 }}>{s.name}</Txt>
               {opening === s.id ? (
                 <Txt variant="caption" color={colors.secondary}>Opening…</Txt>
@@ -162,7 +148,7 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
                   onPress={() => toggleFavourite(s.id)}
                   style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <Icon name="heart" size={18} color={colors.secondary} />
+                  <Icon name="heart" size={18} color={colors.teal} />
                 </Pressable>
               )}
             </Card>
@@ -176,9 +162,12 @@ export function Home({ navigation }: NativeStackScreenProps<RootParams, 'Home'>)
           </View>
         ) : (
           notifications.slice(0, 5).map((n) => (
-            <Card key={n.id} style={{ gap: 4 }}>
+            <Card key={n.id} onPress={() => navigation.navigate(profile?.role === 'owner' ? 'OwnerRequests' : 'Holds')} style={{ gap: 4 }}>
               <Txt variant="action">{n.title}</Txt>
               <Txt variant="bodySm">{n.body}</Txt>
+              <Txt variant="caption" color={colors.secondary}>
+                {new Date(n.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+              </Txt>
             </Card>
           ))
         )}

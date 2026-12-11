@@ -36,9 +36,11 @@ type Ctx = {
   refresh: () => Promise<void>;
   saveProfile: (patch: Parameters<typeof api.updateProfile>[1]) => Promise<void>;
   requestRelease: (id: string) => void;
-  toast: (msg: string) => void;
+  toast: (msg: string, tone?: 'success' | 'error') => void;
   now: number;
 };
+
+type Toast = { text: string; tone: 'success' | 'error' };
 
 const AppCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useApp = () => useContext(AppCtx);
@@ -61,7 +63,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<Notif[]>([]);
   const [releasing, setReleasing] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Toast | null>(null);
   const uid = session?.user.id;
 
   // --- session
@@ -143,7 +145,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       .channel(`basera-${uid}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'holds' }, () => refresh())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` }, (payload) => {
-        setMessage((payload.new as { title?: string }).title ?? 'New notification');
+        const text = (payload.new as { title?: string }).title ?? 'New notification';
+        setMessage({ text, tone: 'success' });
         refresh();
       })
       .subscribe();
@@ -153,7 +156,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [uid, refresh]);
 
   const setSearch = useCallback((p: Partial<SearchParams>) => setSearchState((s) => ({ ...s, ...p })), []);
-  const toast = useCallback((m: string) => setMessage(m), []);
+  const toast = useCallback((m: string, tone: 'success' | 'error' = 'success') => setMessage({ text: m, tone }), []);
   const setGroup = useCallback((g: { id: string; code: string } | null) => {
     setGroupState(g);
     const write = g ? AsyncStorage.setItem(GROUP_KEY, JSON.stringify(g)) : AsyncStorage.removeItem(GROUP_KEY);
@@ -178,7 +181,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await api.setFavourite(uid, hostelId, on);
       } catch (e) {
         setFavourites((v) => (on ? v.filter((x) => x !== hostelId) : [...v, hostelId]));
-        setMessage(api.friendlyError(e));
+        setMessage({ text: api.friendlyError(e), tone: 'error' });
       }
     },
     [uid, favourites],
@@ -192,9 +195,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await api.releaseHold(id);
       await refresh();
       goHome();
-      setMessage('Beds released');
+      setMessage({ text: 'Beds released', tone: 'success' });
     } catch (e) {
-      setMessage(api.friendlyError(e));
+      setMessage({ text: api.friendlyError(e), tone: 'error' });
     }
   };
 
@@ -229,37 +232,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-// Slide-down notification (design: notification/slide-down, tint bg, check icon).
-function ToastHost({ message, onDone }: { message: string | null; onDone: () => void }) {
+// Slide-down message (design: notification/slide-down). Success uses the tint ground and a check;
+// errors use amber and an info glyph so a failure never looks like a confirmation.
+function ToastHost({ message, onDone }: { message: Toast | null; onDone: () => void }) {
   const insets = useSafeAreaInsets();
   const y = useRef(new Animated.Value(-80)).current;
-  const [shown, setShown] = useState<string | null>(null);
+  const [shown, setShown] = useState<Toast | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+
+  const hide = () => {
+    clearTimeout(timer.current);
+    Animated.timing(y, { toValue: -80, duration: 180, useNativeDriver: true }).start(() => {
+      setShown(null);
+      onDone();
+    });
+  };
 
   useEffect(() => {
     if (!message) return;
     setShown(message);
     Animated.timing(y, { toValue: 0, duration: 220, useNativeDriver: true }).start();
-    const t = setTimeout(() => {
-      Animated.timing(y, { toValue: -80, duration: 220, useNativeDriver: true }).start(() => {
-        setShown(null);
-        onDone();
-      });
-    }, 2800);
-    return () => clearTimeout(t);
+    // Errors stay twice as long: they carry a recovery instruction.
+    timer.current = setTimeout(hide, message.tone === 'error' ? 5200 : 2800);
+    return () => clearTimeout(timer.current);
   }, [message]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shown) return null;
+  const isError = shown.tone === 'error';
   return (
     <Animated.View
-      pointerEvents="none"
-      accessibilityLiveRegion="polite"
+      accessibilityLiveRegion={isError ? 'assertive' : 'polite'}
       style={{ position: 'absolute', top: insets.top + 8, left: 24, right: 24, transform: [{ translateY: y }] }}
     >
-      <View
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss message"
+        onPress={hide}
         style={{
           minHeight: 56,
           borderRadius: radius.card,
-          backgroundColor: colors.tint,
+          backgroundColor: isError ? colors.amber : colors.tint,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 8,
@@ -267,9 +279,9 @@ function ToastHost({ message, onDone }: { message: string | null; onDone: () => 
           paddingVertical: 8,
         }}
       >
-        <Icon name="check" />
-        <Txt variant="label" style={{ flex: 1 }}>{shown}</Txt>
-      </View>
+        <Icon name={isError ? 'info' : 'check'} />
+        <Txt variant="label" style={{ flex: 1 }}>{shown.text}</Txt>
+      </Pressable>
     </Animated.View>
   );
 }

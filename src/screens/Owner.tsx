@@ -25,7 +25,7 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
     try {
       setItems(await fetchOwnerRequests());
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
       setItems((v) => v ?? []);
     }
   }, [toast]);
@@ -44,12 +44,18 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
       toast(accept ? 'Request accepted – beds held for 48h' : 'Request declined');
       await load();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
       await load();
     } finally {
       setBusy(null);
     }
   };
+
+  const decline = (r: OwnerRequest) =>
+    Alert.alert('Decline this request?', `${r.who} will be told the beds are not available.`, [
+      { text: 'Keep', style: 'cancel' },
+      { text: 'Decline', style: 'destructive', onPress: () => answer(r.id, false) },
+    ]);
 
   const pending = (items ?? []).filter((i) => i.status === 'requested' && (i.expiresAt ?? Infinity) > now);
   const accepted = (items ?? []).filter((i) => i.status === 'accepted' && (i.expiresAt ?? Infinity) > now);
@@ -69,7 +75,7 @@ export function OwnerRequests({ navigation }: NativeStackScreenProps<RootParams,
             <Txt variant="caption" color={colors.secondary}>{`Reply within ${timeLeft(r.expiresAt!, now).replace(' left', '')} or the beds are released`}</Txt>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
               <Button label="Accept" style={{ flex: 1 }} disabled={busy === r.id} onPress={() => answer(r.id, true)} />
-              <Button label="Decline" variant="secondary" style={{ flex: 1 }} disabled={busy === r.id} onPress={() => answer(r.id, false)} />
+              <Button label="Decline" variant="secondary" style={{ flex: 1 }} disabled={busy === r.id} onPress={() => decline(r)} />
             </View>
           </Card>
         ))}
@@ -108,7 +114,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
       setHostels(hs);
       setPickedId((id) => (hs.some((h) => h.id === id) ? id : hs[0]?.id ?? null));
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
       setHostels([]);
     } finally {
       setLoaded(true);
@@ -132,7 +138,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
       .then((r) => live && setRooms(r))
       .catch((e) => {
         if (!live) return;
-        toast(friendlyError(e));
+        toast(friendlyError(e), 'error');
         setRooms([]);
       });
     return () => {
@@ -146,7 +152,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
       await ownerSetFree(r.room_id, free);
       setRooms(await fetchOwnerRooms(r.hostel_id));
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setBusy(null);
     }
@@ -224,7 +230,7 @@ export function OwnerRooms({ navigation }: NativeStackScreenProps<RootParams, 'O
               <Txt variant="bodySm" color={colors.secondary}>{`Floor ${r.floor} · ${rent(r.price_per_bed)} per bed`}</Txt>
               {r.rating_count ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Icon name="star" size={14} color={colors.amber} />
+                  <Icon name="star" size={14} color={colors.teal} />
                   <Txt variant="caption" color={colors.secondary}>{`${Number(r.rating_avg ?? 0).toFixed(1)} from ${r.rating_count} review${r.rating_count === 1 ? '' : 's'}`}</Txt>
                 </View>
               ) : (
@@ -310,7 +316,7 @@ export function OwnerHostel({ navigation, route }: NativeStackScreenProps<RootPa
           const hostels = profile ? await fetchMyHostels(profile.email) : [];
           const h = hostelId ? hostels.find((x) => x.id === hostelId) : null;
           if (hostelId && !h) {
-            toast('That hostel is not yours');
+            toast('That hostel is not yours', 'error');
             navigation.goBack();
             return;
           }
@@ -322,7 +328,7 @@ export function OwnerHostel({ navigation, route }: NativeStackScreenProps<RootPa
             setGender(h.gender ?? 'mixed');
           }
         } catch (e) {
-          toast(friendlyError(e));
+          toast(friendlyError(e), 'error');
         } finally {
           if (alive) setReady(true);
         }
@@ -335,15 +341,15 @@ export function OwnerHostel({ navigation, route }: NativeStackScreenProps<RootPa
 
   const save = async () => {
     const w = parseInt(walk, 10);
-    if (name.trim().length < 2) return toast('Enter your hostel name');
-    if (!w || w < 1 || w > 120) return toast('Enter the walking time in minutes (1–120)');
+    if (name.trim().length < 2) return toast('Enter your hostel name', 'error');
+    if (!w || w < 1 || w > 120) return toast('Enter the walking time in minutes (1–120)', 'error');
     setSaving(true);
     try {
       await saveHostel({ name: name.trim(), walk: w, phone: phone.trim(), address: address.trim(), gender, hostelId });
       toast(hostelId ? 'Hostel saved' : 'Hostel added');
       navigation.goBack();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setSaving(false);
     }
@@ -393,7 +399,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
 
   const addPhoto = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return toast('Allow photo access to add pictures');
+    if (!perm.granted) return toast('Allow photo access to add pictures', 'error');
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
     if (res.canceled || !res.assets[0]) return;
     setUploading(true);
@@ -401,7 +407,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
       const url = await uploadRoomPhoto(hostelId, room?.room_id ?? null, res.assets[0].uri);
       setPhotos((p) => [...p, url].slice(0, 6));
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setUploading(false);
     }
@@ -410,15 +416,15 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
   const save = async () => {
     const p = parseInt(price, 10);
     const fl = parseInt(floor || '0', 10);
-    if (!number.trim()) return toast('Enter the room number');
-    if (!p || p < 500) return toast('Enter the price per bed (at least Rs 500)');
+    if (!number.trim()) return toast('Enter the room number', 'error');
+    if (!p || p < 500) return toast('Enter the price per bed (at least Rs 500)', 'error');
     setSaving(true);
     try {
       await saveRoom({ hostelId, roomId: room?.room_id ?? null, number: number.trim(), floor: fl, price: p, facilities: facs, beds, photos });
       toast(room ? 'Room updated' : 'Room added');
       navigation.goBack();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setSaving(false);
     }
@@ -432,7 +438,7 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
       toast('Room removed');
       navigation.goBack();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setSaving(false);
     }
@@ -477,11 +483,13 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
                 <Pressable
                   key={f}
                   accessibilityRole="button"
+                  accessibilityLabel={f}
                   accessibilityState={{ selected: on }}
                   onPress={() => toggle(f)}
-                  style={{ height: 44, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.teal : colors.divider, backgroundColor: on ? colors.teal : colors.white, justifyContent: 'center' }}
+                  style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: 1, borderColor: on ? colors.teal : colors.divider, backgroundColor: on ? colors.teal : colors.white, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 8 }}
                 >
                   <Txt variant="label" color={on ? colors.white : colors.ink}>{f}</Txt>
+                  {on && <Icon name="check" size={16} color={colors.white} />}
                 </Pressable>
               );
             })}
@@ -497,9 +505,11 @@ export function OwnerRoomEdit({ navigation, route }: NativeStackScreenProps<Root
                   accessibilityRole="button"
                   accessibilityLabel="Remove photo"
                   onPress={() => setPhotos((p) => p.filter((x) => x !== u))}
-                  style={{ position: 'absolute', top: 2, right: 2, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ position: 'absolute', top: 0, right: 0, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <Txt variant="label">×</Txt>
+                  <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
+                    <Txt variant="label">×</Txt>
+                  </View>
                 </Pressable>
               </View>
             ))}

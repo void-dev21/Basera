@@ -65,7 +65,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
     try {
       for (const p of opt.parts) made.push(await requestBeds(p.roomId, p.beds, group));
       await refresh();
-      navigation.replace('RequestSent');
+      navigation.replace('Booking', { holdId: made[0] });
     } catch (e) {
       // A split request is all-or-nothing: undo whatever was already reserved.
       await Promise.all(made.map((id) => releaseHold(id).catch(() => undefined)));
@@ -78,14 +78,14 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
 
   const submitReport = async () => {
     if (!profile || !primary) return;
-    if (reason.trim().length < 3) return toast('Tell us what is wrong (a few words)');
+    if (reason.trim().length < 3) return toast('Tell us what is wrong (a few words)', 'error');
     try {
       await reportListing(profile.id, primary.hostel_id, primary.room_id, reason);
       setReporting(false);
       setReason('');
       toast('Report sent to the Basera team');
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     }
   };
 
@@ -106,11 +106,20 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
         }
       />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Badge tone="teal" label={`${beds} bed${beds === 1 ? '' : 's'} free`} />
+          {opt.parts.length > 1 && (
+            <Txt variant="caption" color={colors.secondary}>
+              {`${opt.parts.length} rooms together`}
+            </Txt>
+          )}
+        </View>
+        <Txt variant="action">{`${rent(opt.price)} · ${opt.walk} min walk`}</Txt>
         <View style={{ height: 208, borderRadius: radius.card, backgroundColor: colors.divider, overflow: 'hidden' }}>
           {primary?.photos?.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {primary.photos.map((u) => (
-                <Image key={u} source={{ uri: u }} style={{ width: 280, height: 168 }} resizeMode="cover" />
+                <Image key={u} source={{ uri: u }} style={{ width: 300, height: 208 }} resizeMode="cover" />
               ))}
             </ScrollView>
           ) : (
@@ -118,14 +127,15 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
               <Icon name="image" size={64} color={colors.secondary} />
             </View>
           )}
-          <View style={{ height: 40, backgroundColor: colors.amber, alignItems: 'center', justifyContent: 'center' }}>
-            <Txt variant="heading">{`${beds} BED${beds === 1 ? '' : 'S'} FREE`}</Txt>
-          </View>
+          {(primary?.photos?.length ?? 0) > 1 && (
+            <View style={{ position: 'absolute', right: 12, bottom: 12, borderRadius: radius.pill, backgroundColor: colors.ink, paddingHorizontal: 10, paddingVertical: 4 }}>
+              <Txt variant="caption" color={colors.white}>{`${primary!.photos!.length} photos · swipe`}</Txt>
+            </View>
+          )}
         </View>
-        <Txt variant="action" style={{ textAlign: 'center' }}>{`${rent(opt.price)} per bed | ${opt.walk} min walk`}</Txt>
         {primary?.rating_count ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'center' }}>
-            <Icon name="star" size={16} color={colors.amber} />
+            <Icon name="star" size={16} color={colors.teal} />
             <Txt variant="label">{`${Number(primary.rating_avg ?? 0).toFixed(1)} (${primary.rating_count} review${primary.rating_count === 1 ? '' : 's'})`}</Txt>
           </View>
         ) : null}
@@ -146,7 +156,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
         </Txt>
         {residents > 0 && (
           <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>
-            {`${social} social · ${smokers} smoker${smokers === 1 ? '' : 's'} · ${sleepLabel(avgSleep)} sleepers`}
+            {`${social} of ${residents} social · ${smokers} of ${residents} smoke · ${sleepLabel(avgSleep)} sleepers\nFit compares your sleep, study and smoking answers with current residents.`}
           </Txt>
         )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -197,7 +207,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
         </Pressable>
       </ScrollView>
       <Footer>
-        <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>{`Owner ${opt.confirmed.toLowerCase().replace('confirmed', 'confirmed vacancy')}`}</Txt>
+        <Txt variant="caption" color={colors.secondary} style={{ textAlign: 'center' }}>{`Vacancy ${opt.confirmed.toLowerCase()}`}</Txt>
         <Button label={busy ? 'Requesting…' : 'Request beds'} disabled={busy} onPress={request} />
       </Footer>
       <Modal transparent visible={reporting} animationType="fade" onRequestClose={() => setReporting(false)}>
@@ -225,24 +235,7 @@ export function RoomDetail({ navigation, route }: NativeStackScreenProps<RootPar
   );
 }
 
-// Not in the Figma file: shown after a request is sent, while the owner decides.
-export function RequestSent({ navigation }: NativeStackScreenProps<RootParams, 'RequestSent'>) {
-  return (
-    <Screen>
-      <Header home />
-      <View style={{ flex: 1, padding: PAD, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-        <SuccessTick />
-        <Txt variant="title" style={{ textAlign: 'center' }}>Request sent</Txt>
-        <Txt variant="body" style={{ textAlign: 'center' }}>{'The owner has up to 12 hours to reply.\nWe’ll notify you as soon as they do.'}</Txt>
-      </View>
-      <Footer>
-        <Button label="See your holds" onPress={() => navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'Holds' }] })} />
-        <Button label="Back to home" variant="secondary" onPress={goHome} />
-      </Footer>
-    </Screen>
-  );
-}
-
+// Not in the Figma file: shown while the owner decides (see Booking below).
 export function Booking({ navigation, route }: NativeStackScreenProps<RootParams, 'Booking'>) {
   const { holds, now, requestRelease } = useApp();
   const [phone, setPhone] = useState<string | null>(null);
@@ -272,14 +265,16 @@ export function Booking({ navigation, route }: NativeStackScreenProps<RootParams
         <View style={{ alignItems: 'center', gap: 16 }}>
           <SuccessTick />
           <Txt variant="title" style={{ textAlign: 'center' }}>{waiting ? 'Request sent' : 'Beds held!'}</Txt>
-          <Txt variant="body" style={{ textAlign: 'center' }}>{waiting ? 'Waiting for the owner to reply' : 'The owner accepted your request'}</Txt>
+          <Txt variant="body" style={{ textAlign: 'center' }}>
+            {waiting ? 'The owner has up to 12 hours to reply. We’ll notify you as soon as they do.' : 'The owner accepted your request'}
+          </Txt>
         </View>
         <View style={{ alignItems: 'center' }}>
-          <Badge label={waiting || !hold.expiresAt ? 'Waiting for owner' : timeLeft(hold.expiresAt, now)} />
+          <Badge label={hold.expiresAt ? timeLeft(hold.expiresAt, now) : 'Waiting for owner'} />
         </View>
         <Card style={{ gap: 8 }}>
           <Txt variant="action">{`${hold.hostel}, ${hold.room}`}</Txt>
-          <Txt variant="action">{`${hold.beds} beds | ${rent(hold.price)} each`}</Txt>
+          <Txt variant="action">{`${hold.beds} beds · ${rent(hold.price)} each`}</Txt>
           <Txt variant="bodySm">{`Group: ${hold.group.join(', ')}`}</Txt>
           {!waiting && phone ? (
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -290,7 +285,14 @@ export function Booking({ navigation, route }: NativeStackScreenProps<RootParams
         </Card>
       </View>
       <Footer>
-        {!waiting && <Button label="Book a visit slot" onPress={() => navigation.navigate('VisitSlot', { holdId: hold.id })} />}
+        {waiting ? (
+          <Button
+            label="See your holds"
+            onPress={() => navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'Holds' }] })}
+          />
+        ) : (
+          <Button label="Book a visit slot" onPress={() => navigation.navigate('VisitSlot', { holdId: hold.id })} />
+        )}
         <Button label="Release beds" variant="secondary" onPress={() => requestRelease(hold.id)} />
       </Footer>
     </Screen>
@@ -303,15 +305,15 @@ export function RequestFailed({ navigation, route }: NativeStackScreenProps<Root
       <Header home />
       <View style={{ flex: 1, padding: PAD, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
         <ErrorAlert />
-        <Txt variant="title" style={{ textAlign: 'center' }}>Request Failed</Txt>
+        <Txt variant="title" style={{ textAlign: 'center' }}>Request failed</Txt>
         <Txt variant="body" style={{ textAlign: 'center' }}>{route.params.message}</Txt>
       </View>
       <Footer>
         <View style={{ backgroundColor: colors.tint, borderRadius: radius.card, padding: 16 }}>
           <Txt variant="bodySm" style={{ textAlign: 'center' }}>No payment is needed to request a bed.</Txt>
         </View>
-        <Button label="Try Again" onPress={navigation.goBack} />
-        <Button label="Go Back" variant="secondary" onPress={() => navigation.navigate('SearchForm')} />
+        <Button label="Try again" onPress={navigation.goBack} />
+        <Button label="Change search" variant="secondary" onPress={() => navigation.navigate('SearchForm')} />
       </Footer>
     </Screen>
   );
@@ -345,7 +347,7 @@ export function VisitSlot({ navigation, route }: NativeStackScreenProps<RootPara
       toast('Visit booked');
       goHome();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -388,7 +390,7 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
       toast('Move-in confirmed');
       goHome();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -396,9 +398,13 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
 
   return (
     <Screen>
-      <Header title="Confirm Move-In After Visit" onBack={navigation.goBack} />
+      <Header title="Confirm move-in" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={{ padding: PAD, paddingTop: 16, gap: 16 }}>
         <Txt variant="body">{`Visit: ${hold?.visit ?? 'Not booked yet'}`}</Txt>
+        <View style={{ gap: 4 }}>
+          <Txt variant="label">What did you check?</Txt>
+          <Txt variant="caption" color={colors.secondary}>Optional. Tick anything you verified at the visit.</Txt>
+        </View>
         <View>
           {CHECKS.map((c) => {
             const on = done.includes(c);
@@ -408,7 +414,7 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 onPress={() => setDone((d) => (on ? d.filter((x) => x !== c) : [...d, c]))}
-                style={{ flexDirection: 'row', alignItems: 'center', height: 48, gap: 8 }}
+                style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8 }}
               >
                 <View style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
                   <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: colors.teal, backgroundColor: on ? colors.teal : colors.white, alignItems: 'center', justifyContent: 'center' }}>
@@ -420,16 +426,19 @@ export function MoveIn({ navigation, route }: NativeStackScreenProps<RootParams,
             );
           })}
         </View>
-        <View style={{ minHeight: 104, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 16 }}>
-          <TextInput
-            value={notes}
-            onChangeText={setNotes}
-            multiline
-            placeholder="Notes for the group…"
-            placeholderTextColor={colors.secondary}
-            accessibilityLabel="Notes for the group"
-            style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 72, textAlignVertical: 'top' }}
-          />
+        <View style={{ gap: 8 }}>
+          <Txt variant="label">Notes for your group</Txt>
+          <View style={{ minHeight: 104, borderRadius: radius.card, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.white, padding: 16 }}>
+            <TextInput
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+              placeholder="What should they know before moving in?"
+              placeholderTextColor={colors.secondary}
+              accessibilityLabel="Notes for your group"
+              style={{ fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.ink, minHeight: 72, textAlignVertical: 'top' }}
+            />
+          </View>
         </View>
       </ScrollView>
       <Footer>

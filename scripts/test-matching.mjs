@@ -26,7 +26,9 @@ assert.equal(o[0].best, true);
 assert.equal(o[0].parts.length, 1);
 assert.equal(o[0].parts[0].beds, 4);
 assert.equal(o[0].confirmed, 'Confirmed 2 days ago');
-assert.ok(o.length <= 3);
+// Every match is returned, best first (the UI shows the full list).
+assert.ok(o.length >= 1);
+assert.equal(o.filter((x) => x.best).length, 1);
 for (const x of o) assert.equal(x.parts.reduce((s, p) => s + p.beds, 0), 4, 'beds assigned must equal group size');
 
 // 2. Split options only combine rooms with enough free beds.

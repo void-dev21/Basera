@@ -57,7 +57,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         {
-          height,
+          minHeight: height,
           width,
           borderRadius: radius.pill,
           backgroundColor: bg,
@@ -209,7 +209,8 @@ export function Chip({
       onPress={onPress}
       style={{
         flex: 1,
-        height: 48,
+        minHeight: 48,
+        paddingVertical: 8,
         borderRadius: radius.pill,
         borderWidth: 1,
         borderColor: selected ? colors.teal : colors.divider,
@@ -241,7 +242,7 @@ export function Segmented({
     <View
       style={{
         width: 216,
-        height: 48,
+        minHeight: 56,
         borderRadius: radius.pill,
         backgroundColor: colors.divider,
         flexDirection: 'row',
@@ -260,7 +261,7 @@ export function Segmented({
             onPress={() => onChange(o)}
             style={{
               flex: 1,
-              height: 40,
+              minHeight: 48,
               borderRadius: radius.pill,
               backgroundColor: sel ? colors.teal : colors.divider,
               alignItems: 'center',
@@ -294,7 +295,7 @@ export function Slider({
   const v = Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
   return (
     <RNSlider
-      style={{ height: 40, marginHorizontal: -2 }}
+      style={{ height: 48, marginHorizontal: -2 }}
       minimumValue={0}
       maximumValue={1}
       value={v}
@@ -353,8 +354,8 @@ export function BottomNav({
             <View>
               <Icon name={t.icon} color={c} />
               {count > 0 && (
-                <View style={{ position: 'absolute', top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.amber, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
-                  <Txt variant="caption" style={{ fontSize: 11, lineHeight: 14 }}>{count > 9 ? '9+' : String(count)}</Txt>
+                <View style={{ position: 'absolute', top: -6, right: -12, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                  <Txt variant="captionMedium" color={colors.teal} style={{ fontSize: 11, lineHeight: 14 }}>{count > 9 ? '9+' : String(count)}</Txt>
                 </View>
               )}
             </View>

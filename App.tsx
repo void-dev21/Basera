@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -18,7 +18,7 @@ import { signOut } from './src/lib/api';
 import { FullScreenMessage, Onboarding, VerifyEmail, Welcome } from './src/screens/Auth';
 import { Home } from './src/screens/Home';
 import { Compare, Empty, InviteFriends, Loading, Options, SearchForm } from './src/screens/Search';
-import { Booking, MoveIn, RequestFailed, RequestSent, RoomDetail, VisitSlot } from './src/screens/Booking';
+import { Booking, MoveIn, RequestFailed, RoomDetail, VisitSlot } from './src/screens/Booking';
 import { Holds, Profile, Review, Settings } from './src/screens/Account';
 import { OwnerHostel, OwnerRequests, OwnerRoomEdit, OwnerRooms } from './src/screens/Owner';
 import { colors } from './src/theme';
@@ -31,12 +31,18 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
+  componentDidCatch(error: Error) {
+    console.error('Unhandled error', error);
+  }
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: 24, paddingTop: 80 }}>
-        <FullScreenMessage title="Something went wrong" body={`${this.state.error.message}\n\n${this.state.error.stack ?? ''}`} />
-      </ScrollView>
+      <FullScreenMessage
+        title="Something went wrong"
+        body="Basera hit an unexpected problem. Your holds are safe. Try again, or close and reopen the app."
+        action="Try again"
+        onAction={() => this.setState({ error: null })}
+      />
     );
   }
 }
@@ -63,7 +69,7 @@ function Root() {
     return (
       <FullScreenMessage
         title="Could not load your account"
-        body={`${loadError ?? 'Check your connection and try again.'}\n\nIf this says the row was not found, your profile was not created at sign-up. See the README (profile backfill).`}
+        body={`${loadError ?? 'Check your connection and try again.'}\n\nIf this keeps happening, log out and sign in again.`}
         action="Try again"
         onAction={refresh}
         secondaryAction="Log out"
@@ -103,7 +109,6 @@ function Root() {
             <Stack.Screen name="Options" component={Options} options={{ animation: 'fade' }} />
             <Stack.Screen name="Compare" component={Compare} />
             <Stack.Screen name="RoomDetail" component={RoomDetail} />
-            <Stack.Screen name="RequestSent" component={RequestSent} options={{ gestureEnabled: false }} />
             <Stack.Screen name="Booking" component={Booking} />
             <Stack.Screen name="RequestFailed" component={RequestFailed} />
             <Stack.Screen name="VisitSlot" component={VisitSlot} />

@@ -173,18 +173,17 @@ export function findOptions(rooms: RoomAvail[], p: SearchParams, now = Date.now(
   });
 
   opts.sort((a, b) => b.score - a.score);
-  const top = opts.slice(0, 3);
-  if (top.length) {
-    top[0].best = true;
-    const cheapest = top.reduce((m, o) => (o.price < m.price ? o : m), top[0]);
-    if (cheapest !== top[0] && top.length > 1 && cheapest.parts.length > 1) cheapest.footer += ' · cheapest';
+  if (opts.length) {
+    opts[0].best = true;
+    const cheapest = opts.reduce((m, o) => (o.price < m.price ? o : m), opts[0]);
+    if (cheapest !== opts[0] && cheapest.parts.length > 1) cheapest.footer += ' · cheapest';
   }
-  return top;
+  return opts;
 }
 
 // One room as an option, for the "closest match" fallback when nothing fits every limit.
 // Beds are capped at what the room actually has, so the request can still be booked.
-export function roomOption(r: RoomAvail, beds: number, now = Date.now()): Option {
+export function roomOption(r: RoomAvail, beds: number, now = Date.now(), me?: LifeProfile | null): Option {
   const take = Math.max(1, Math.min(beds, r.free_beds));
   return {
     id: `closest:${r.room_id}`,
@@ -198,6 +197,6 @@ export function roomOption(r: RoomAvail, beds: number, now = Date.now()): Option
     facilities: r.facilities,
     parts: [part(r, take)],
     score: 0,
-    fit: lifestyleFit(r),
+    fit: lifestyleFit(r, me),
   };
 }

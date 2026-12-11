@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Icon } from '../components/Icon';
 import { Badge, BottomNav, Button, Card, Chip, Footer, Header, Screen, Segmented, Slider, Txt, ownerTabs } from '../components/ui';
@@ -36,9 +36,9 @@ export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'
               >
                 <View style={{ flex: 1, gap: 4 }}>
                   <Txt variant="action">{`${h.hostel}, ${h.room}`}</Txt>
-                  <Txt variant="bodySm">{`${h.beds} beds${h.visit ? ` · Visit ${h.visit}` : ''}`}</Txt>
+                  <Txt variant="bodySm">{`${h.beds} beds${waiting ? ' · waiting for owner' : ''}${h.visit ? ` · Visit ${h.visit}` : ''}`}</Txt>
                 </View>
-                <Badge label={waiting ? 'Waiting for owner' : timeLeft(h.expiresAt!, now)} />
+                <Badge label={h.expiresAt ? timeLeft(h.expiresAt, now) : 'Waiting for owner'} />
               </Pressable>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                 {!waiting && (
@@ -83,11 +83,20 @@ export function Holds({ navigation }: NativeStackScreenProps<RootParams, 'Holds'
 export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Profile'>) {
   const { profile, saveProfile, toast } = useApp();
   const [sleep, setSleep] = useState(profile?.sleeps ?? 0.35);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const save = (patch: Parameters<typeof saveProfile>[0]) => saveProfile(patch).catch(() => toast('Could not save. Check your connection.'));
+  const save = (patch: Parameters<typeof saveProfile>[0]) => {
+    setSaveState('saving');
+    saveProfile(patch)
+      .then(() => setSaveState('saved'))
+      .catch(() => {
+        setSaveState('idle');
+        toast('Could not save. Check your connection.', 'error');
+      });
+  };
   const onSleep = (v: number) => {
     setSleep(v);
     clearTimeout(timer.current);
@@ -98,7 +107,7 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', height: 56, gap: 16, borderBottomWidth: 1, borderBottomColor: colors.divider }}
+      style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 16, borderBottomWidth: 1, borderBottomColor: colors.divider }}
     >
       <Txt variant="body" style={{ flex: 1 }}>{label}</Txt>
       <Icon name="chevron" />
@@ -119,7 +128,12 @@ export function Profile({ navigation }: NativeStackScreenProps<RootParams, 'Prof
           </View>
           <Button label="Edit" variant="secondary" height={48} width={64} onPress={() => navigation.navigate('Welcome', { editing: true })} />
         </View>
-        <Txt variant="heading">My lifestyle</Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          <Txt variant="heading">My lifestyle</Txt>
+          {saveState !== 'idle' && (
+            <Txt variant="caption" color={colors.secondary}>{saveState === 'saving' ? 'Saving…' : 'Saved'}</Txt>
+          )}
+        </View>
         <View style={{ gap: 8 }}>
           <Txt variant="label">Sleeps</Txt>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -159,26 +173,16 @@ export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Set
   const isOwner = profile?.role === 'owner';
 
   const toggleRow = (label: string, key: 'notify_hold_expiry' | 'notify_new_beds' | 'notify_group_invites') => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', height: 56, gap: 16 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 16 }}>
       <Txt variant="body" style={{ flex: 1 }}>{label}</Txt>
       <Switch
         accessibilityLabel={label}
         value={profile?.[key] ?? true}
-        onValueChange={(v) => saveProfile({ [key]: v } as never).catch(() => toast('Could not save. Check your connection.'))}
+        onValueChange={(v) => saveProfile({ [key]: v } as never).catch(() => toast('Could not save. Check your connection.', 'error'))}
         trackColor={{ false: colors.divider, true: colors.teal }}
         thumbColor={colors.white}
       />
     </View>
-  );
-  const linkRow = (label: string) => (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => Alert.alert(label, 'Not available yet.')}
-      style={{ flexDirection: 'row', alignItems: 'center', height: 56, gap: 16, borderBottomWidth: 1, borderBottomColor: colors.divider }}
-    >
-      <Txt variant="body" style={{ flex: 1 }}>{label}</Txt>
-      <Icon name="chevron" />
-    </Pressable>
   );
   return (
     <Screen>
@@ -189,11 +193,6 @@ export function Settings({ navigation }: NativeStackScreenProps<RootParams, 'Set
           {toggleRow(isOwner ? 'New request alerts' : 'Hold-expiry reminders', 'notify_hold_expiry')}
           {!isOwner && toggleRow('New-bed alerts', 'notify_new_beds')}
           {!isOwner && toggleRow('Group invites', 'notify_group_invites')}
-        </View>
-        <View>
-          {linkRow('Language: English')}
-          {linkRow('Units: minutes walk')}
-          {linkRow('About')}
         </View>
       </ScrollView>
       <Footer>
@@ -220,7 +219,7 @@ export function Review({ navigation, route }: NativeStackScreenProps<RootParams,
       toast('Thanks for your review');
       navigation.goBack();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -241,7 +240,7 @@ export function Review({ navigation, route }: NativeStackScreenProps<RootParams,
               onPress={() => setStars(n)}
               style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Icon name="star" size={32} color={n <= stars ? colors.amber : colors.divider} />
+              <Icon name="star" size={32} color={n <= stars ? colors.teal : colors.divider} />
             </Pressable>
           ))}
         </View>
